@@ -1,3 +1,5 @@
+
+import LivePlayer from "@/components/media/LivePlayer";
 import YouTubeVideoCard from "@/components/media/YouTubeVideoCard";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -15,13 +17,10 @@ import {
   MapPin,
   MessageCircle,
   Play,
-  Radio,
   ShoppingBag,
   Sparkles,
-  Mic2,
   Newspaper,
   RefreshCw,
-  Video,
 } from "lucide-react";
 
 import siteConfig from "@/data/siteConfig";
@@ -41,42 +40,8 @@ const fadeUp = {
 
 // ======================================================
 // SECTION 2: YOUTUBE VIDEO ID EXTRACTOR
+// LivePlayer.js में इसका उपयोग होता है
 // ======================================================
-
-function getYouTubeId(value = "") {
-  if (!value || typeof value !== "string") return "";
-
-  const input = value.trim();
-
-  // Direct YouTube Video ID
-  if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
-    return input;
-  }
-
-  try {
-    const url = new URL(
-      input.startsWith("http") ? input : `https://${input}`
-    );
-
-    let id = "";
-
-    if (url.hostname.includes("youtu.be")) {
-      id = url.pathname.split("/").filter(Boolean)[0];
-    } else if (
-      url.hostname.includes("youtube.com") ||
-      url.hostname.includes("youtube-nocookie.com")
-    ) {
-      id =
-        url.searchParams.get("v") ||
-        url.pathname.match(/\/(embed|shorts|live)\/([^/?]+)/)?.[2] ||
-        "";
-    }
-
-    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : "";
-  } catch {
-    return "";
-  }
-}
 
 // ======================================================
 // SECTION 3: SECTION HEADING
@@ -145,7 +110,6 @@ function EmptyState({ icon: Icon, title, description }) {
 // सभी Homepage Sections में एक जैसा Button
 // ======================================================
 
-
 function SectionPageButton({ href, children }) {
   return (
     <div className="mt-10 text-center">
@@ -160,7 +124,6 @@ function SectionPageButton({ href, children }) {
   );
 }
 
-
 // ======================================================
 // SECTION 6: YOUTUBE VIDEO CARD
 // Thumbnail पर क्लिक करने से वीडियो वेबसाइट के अंदर चलेगा
@@ -168,14 +131,8 @@ function SectionPageButton({ href, children }) {
 
 function VideoCard({ item, short = false }) {
   return (
-    <motion.div
-      variants={fadeUp}
-      className="h-full"
-    >
-      <YouTubeVideoCard
-        item={item}
-        short={short}
-      />
+    <motion.div variants={fadeUp} className="h-full">
+      <YouTubeVideoCard item={item} short={short} />
     </motion.div>
   );
 }
@@ -232,85 +189,7 @@ function BlogCard({ post }) {
 }
 
 // ======================================================
-// SECTION 8: LIVE PLAYER
-// YouTube / Custom / Offline
-// ======================================================
-
-function LivePlayer({ liveStream, youtubeUrl }) {
-  const streamType = liveStream?.liveStreamType || "youtube";
-  const liveId = getYouTubeId(liveStream?.liveYoutubeId || "");
-  const customUrl = liveStream?.customStreamUrl || "";
-
-  const isDirectVideo =
-    /\.(mp4|webm|ogg)(\?.*)?$/i.test(customUrl);
-
-  if (streamType === "youtube" && liveId) {
-    return (
-      <div className="aspect-video">
-        <iframe
-          className="h-full w-full"
-          src={`https://www.youtube-nocookie.com/embed/${liveId}?autoplay=1&playsinline=1`}
-          title="AsthaPravah Live"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
-      </div>
-    );
-  }
-
-  if (streamType === "custom" && customUrl) {
-    return (
-      <div className="aspect-video bg-black">
-        {isDirectVideo ? (
-          <video
-            className="h-full w-full"
-            src={customUrl}
-            controls
-            playsInline
-            preload="metadata"
-          />
-        ) : (
-          <iframe
-            className="h-full w-full"
-            src={customUrl}
-            title="AsthaPravah Custom Live Stream"
-            allow="autoplay; fullscreen; picture-in-picture"
-            allowFullScreen
-          />
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex aspect-video flex-col items-center justify-center bg-gradient-to-br from-orange-950 to-stone-950 px-6 text-center text-white">
-      <Radio size={48} className="mb-5 text-amber-300" />
-
-      <h3 className="font-[var(--font-heading)] text-3xl">
-        अगला लाइव प्रसारण
-      </h3>
-
-      <p className="mt-4 max-w-md text-sm leading-7 text-white/70">
-        लाइव प्रसारण उपलब्ध होते ही यहाँ दिखाई देगा।
-      </p>
-
-      {youtubeUrl && (
-        <a
-          href={youtubeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-red-600 px-6 py-3 font-bold text-white"
-        >
-          <SiYoutube size={19} />
-          YouTube चैनल खोलें
-        </a>
-      )}
-    </div>
-  );
-}
-
-// ======================================================
-// SECTION 9: MAIN HOMEPAGE
+// SECTION 8: MAIN HOMEPAGE
 // ======================================================
 
 export default function Home() {
@@ -322,9 +201,33 @@ export default function Home() {
   const app = siteConfig.app || {};
   const liveStream = siteConfig.liveStream || {};
 
-  const videos = home.videos || [];
-  const shorts = home.shorts || [];
-  const speakers = home.speakers || [];
+  const youtubeConfig = siteConfig.youtube || {};
+
+  const [videos, setVideos] = useState([]);
+  const [shorts, setShorts] = useState([]);
+
+  const [kathasLoading, setKathasLoading] = useState(true);
+  const [shortsLoading, setShortsLoading] = useState(true);
+
+  const [kathasError, setKathasError] = useState(false);
+  const [shortsError, setShortsError] = useState(false);
+
+  const speakers = (home.speakers || [])
+  .filter(
+    (person) =>
+      person.enabled === true &&
+      person.showOnHomepage === true &&
+      Boolean(person.slug || person.id)
+  )
+  .sort((a, b) => {
+    const orderA = Number(a.displayOrder);
+    const orderB = Number(b.displayOrder);
+
+    return (
+      (Number.isFinite(orderA) ? orderA : 999999) -
+      (Number.isFinite(orderB) ? orderB : 999999)
+    );
+  });
   const schedule = home.schedule || [];
   const products = home.products || [];
 
@@ -345,7 +248,7 @@ export default function Home() {
     : "/contact";
 
   // ====================================================
-  // SECTION 9.1: FETCH LATEST BLOGGER POSTS
+  // SECTION 8.1: FETCH LATEST BLOGGER POSTS
   // ====================================================
 
   useEffect(() => {
@@ -398,14 +301,109 @@ export default function Home() {
   }, [modules.showBlog]);
 
   // ====================================================
-  // SECTION 9.2: PAGE SEO
+  // SECTION 8.2: HOMEPAGE YOUTUBE VIDEOS
+  // Playlist configured => only that playlist
+  // No playlist => latest channel uploads
+  // ====================================================
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadHomepageVideos(type, setItems, setLoading, setError) {
+      const source = youtubeConfig[type];
+
+      if (!youtubeConfig.enabled || !source?.enabled) {
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError(false);
+
+        const response = await fetch(
+          `/api/youtube?type=${type}&homepage=1`
+        );
+
+        if (!response.ok) {
+          throw new Error(`YouTube ${type} request failed`);
+        }
+
+        const data = await response.json();
+
+        if (!data.success) {
+          throw new Error(data.message || "YouTube API error");
+        }
+
+        if (active) {
+          const limit = type === "kathas" ? 3 : 4;
+          setItems((data.videos || []).slice(0, limit));
+        }
+      } catch (error) {
+        console.error(`Homepage YouTube ${type} Error:`, error);
+
+        if (active) {
+          setItems([]);
+          setError(true);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    if (modules.showKathaVideos) {
+      loadHomepageVideos(
+        "kathas",
+        setVideos,
+        setKathasLoading,
+        setKathasError
+      );
+    } else {
+      setVideos([]);
+      setKathasLoading(false);
+    }
+
+    if (modules.showShorts) {
+      loadHomepageVideos(
+        "shorts",
+        setShorts,
+        setShortsLoading,
+        setShortsError
+      );
+    } else {
+      setShorts([]);
+      setShortsLoading(false);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [
+    modules.showKathaVideos,
+    modules.showShorts,
+    youtubeConfig.enabled,
+    youtubeConfig.kathas?.enabled,
+    youtubeConfig.kathas?.playlistId,
+    youtubeConfig.kathas?.channelId,
+    youtubeConfig.kathas?.channelUrl,
+    youtubeConfig.shorts?.enabled,
+    youtubeConfig.shorts?.playlistId,
+    youtubeConfig.shorts?.channelId,
+    youtubeConfig.shorts?.channelUrl,
+  ]);
+
+  // ====================================================
+  // SECTION 8.3: PAGE SEO
   // ====================================================
 
   const siteName = siteConfig.site?.name || "AsthaPravah";
   const pageTitle = `${siteName} | भक्ति, कथा एवं सत्संग`;
 
   // ====================================================
-  // SECTION 10: HOMEPAGE LAYOUT
+  // SECTION 9: HOMEPAGE LAYOUT
   // ====================================================
 
   return (
@@ -427,9 +425,8 @@ export default function Home() {
       </Head>
 
       <main className="overflow-hidden bg-[#FFFDF9] text-stone-800">
-
         {/* ==================================================
-            SECTION 11: GRAND TEMPLE HERO
+            SECTION 10: GRAND TEMPLE HERO
         ================================================== */}
 
         <section
@@ -446,7 +443,6 @@ export default function Home() {
           <div className="absolute -right-10 top-32 h-60 w-60 rounded-full border border-amber-200/20" />
 
           <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[1.2fr_.8fr] lg:px-10">
-
             <motion.div
               initial="hidden"
               animate="visible"
@@ -525,11 +521,15 @@ export default function Home() {
         </section>
 
         {/* ==================================================
-            SECTION 12: LIVE KATHA
+            SECTION 11: LIVE KATHA
+            Live Player + Announcements + Upcoming Programs
         ================================================== */}
 
         {modules.showLiveVideo && (
-          <section id="live" className="scroll-mt-28 bg-[#FFF8ED] px-5 py-20">
+          <section
+            id="live"
+            className="scroll-mt-28 bg-[#FFF8ED] px-5 py-20"
+          >
             <div className="mx-auto max-w-7xl">
               <SectionHeading
                 eyebrow="सीधा जुड़ाव"
@@ -546,7 +546,8 @@ export default function Home() {
                 </div>
 
                 <div className="rounded-3xl border border-amber-100 bg-white p-8 shadow-sm">
-                  <span className="rounded-full bg-red-50 px-4 py-2 text-xs font-bold text-red-700">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-red-50 px-4 py-2 text-xs font-bold text-red-700">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-red-600" />
                     LIVE UPDATES
                   </span>
 
@@ -555,20 +556,186 @@ export default function Home() {
                   </h3>
 
                   <p className="mt-4 text-sm leading-7 text-stone-600">
-                    विशेष कथा, भजन और आध्यात्मिक कार्यक्रमों की जानकारी के लिए
-                    हमारे YouTube चैनल से जुड़ें।
+                    विशेष कथा, भजन, सत्संग और आध्यात्मिक कार्यक्रमों की
+                    जानकारी के लिए हमारे YouTube चैनल से जुड़ें।
                   </p>
 
                   <a
                     href={youtubeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-7 inline-flex items-center gap-2 rounded-full bg-orange-700 px-6 py-3 font-bold text-white"
+                    className="mt-7 inline-flex items-center gap-2 rounded-full bg-orange-700 px-6 py-3 font-bold text-white transition hover:-translate-y-1 hover:bg-orange-800"
                   >
-                    चैनल से जुड़ें <ArrowRight size={17} />
+                    चैनल से जुड़ें
+                    <ArrowRight size={17} />
                   </a>
+
+                  {modules.showLiveUpdates && siteConfig.liveUpdates?.enabled && (
+                    <Link
+                      href="/live-updates"
+                      className="mt-4 inline-flex items-center gap-2 rounded-full border border-orange-300 bg-orange-50 px-6 py-3 font-bold text-orange-800 transition hover:-translate-y-1 hover:bg-orange-100"
+                    >
+                      सभी अपडेट्स देखें
+                      <ArrowRight size={17} />
+                    </Link>
+                  )}
+
+                  {(liveStream.announcements || [])
+                    .filter((item) => item.enabled !== false)
+                    .slice(0, 2)
+                    .map((item) => (
+                      <div
+                        key={item.id || item.title}
+                        className="mt-6 overflow-hidden rounded-2xl border border-amber-100 bg-[#FFFDF9]"
+                      >
+                        {item.poster && (
+                          <img
+                            src={item.poster}
+                            alt={item.title || "Live Announcement"}
+                            className="max-h-48 w-full object-cover"
+                          />
+                        )}
+
+                        <div className="p-5">
+                          <h4 className="font-bold text-stone-900">
+                            {item.title}
+                          </h4>
+
+                          {item.description && (
+                            <p className="mt-2 text-sm leading-6 text-stone-600">
+                              {item.description}
+                            </p>
+                          )}
+
+                          {item.link && (
+                            <a
+                              href={item.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-orange-700 hover:text-orange-900"
+                            >
+                              अधिक जानकारी
+                              <ArrowRight size={15} />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                 </div>
               </div>
+
+              {/* UPCOMING PROGRAMS */}
+              {(() => {
+                const upcomingPrograms = (liveStream.upcomingPrograms || [])
+                  .filter((program) => {
+                    const programDate = new Date(program.dateTime).getTime();
+
+                    return (
+                      program.enabled !== false &&
+                      Number.isFinite(programDate) &&
+                      programDate > Date.now()
+                    );
+                  })
+                  .sort(
+                    (a, b) =>
+                      new Date(a.dateTime).getTime() -
+                      new Date(b.dateTime).getTime()
+                  )
+                  .slice(0, 2);
+
+                if (upcomingPrograms.length === 0) {
+                  return null;
+                }
+
+                return (
+                  <div className="mt-16">
+                    <div className="mb-9 text-center">
+                      <span className="text-xs font-bold tracking-widest text-orange-700">
+                        UPCOMING PROGRAMS
+                      </span>
+
+                      <h3 className="mt-3 font-[var(--font-heading)] text-3xl text-stone-900 sm:text-4xl">
+                        आगामी कथा एवं कार्यक्रम
+                      </h3>
+
+                      <p className="mt-3 text-sm text-stone-600">
+                        आने वाले आध्यात्मिक आयोजनों की जानकारी।
+                      </p>
+                    </div>
+
+                    <div className="grid gap-7 md:grid-cols-2">
+                      {upcomingPrograms.map((program) => (
+                        <article
+                          key={program.id || program.title}
+                          className="group overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
+                        >
+                          {program.poster ? (
+                            <img
+                              src={program.poster}
+                              alt={program.title || "Upcoming Program"}
+                              className="max-h-72 w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                            />
+                          ) : (
+                            <div className="flex aspect-[16/7] items-center justify-center bg-gradient-to-br from-orange-100 to-amber-50">
+                              <CalendarDays
+                                size={48}
+                                className="text-orange-700"
+                              />
+                            </div>
+                          )}
+
+                          <div className="p-6">
+                            <h4 className="font-[var(--font-heading)] text-2xl text-stone-900">
+                              {program.title}
+                            </h4>
+
+                            {program.description && (
+                              <p className="mt-3 text-sm leading-7 text-stone-600">
+                                {program.description}
+                              </p>
+                            )}
+
+                            <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-stone-600">
+                              <span className="inline-flex items-center gap-2 rounded-full bg-orange-50 px-4 py-2">
+                                <CalendarDays
+                                  size={16}
+                                  className="text-orange-700"
+                                />
+
+                                {new Date(program.dateTime).toLocaleString(
+                                  "hi-IN",
+                                  {
+                                    dateStyle: "long",
+                                    timeStyle: "short",
+                                  }
+                                )}
+                              </span>
+
+                              {program.location && (
+                                <span className="rounded-full bg-amber-50 px-4 py-2">
+                                  {program.location}
+                                </span>
+                              )}
+                            </div>
+
+                            {program.link && (
+                              <a
+                                href={program.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-6 inline-flex items-center gap-2 rounded-full bg-orange-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-800"
+                              >
+                                कार्यक्रम देखें
+                                <ArrowRight size={16} />
+                              </a>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <SectionPageButton href="/live">
                 लाइव प्रसारण का मुख्य पृष्ठ
@@ -578,7 +745,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 13: KATHA VIDEOS
+            SECTION 12: KATHA VIDEOS
         ================================================== */}
 
         {modules.showKathaVideos && (
@@ -590,7 +757,20 @@ export default function Home() {
                 description="ज्ञान, भक्ति और जीवन मूल्यों से जुड़े प्रेरक प्रवचन एवं कथा प्रसंग।"
               />
 
-              {videos.length > 0 ? (
+              {kathasLoading ? (
+                <div className="py-12 text-center text-orange-700">
+                  <RefreshCw size={30} className="mx-auto animate-spin" />
+                  <p className="mt-4 text-sm font-semibold">
+                    नवीनतम कथाएँ लोड हो रही हैं...
+                  </p>
+                </div>
+              ) : kathasError ? (
+                <EmptyState
+                  icon={BookOpen}
+                  title="कथा वीडियो अभी लोड नहीं हो सके"
+                  description="कृपया कुछ समय बाद पुनः प्रयास करें या सभी कथा वीडियो देखें।"
+                />
+              ) : videos.length > 0 ? (
                 <motion.div
                   initial="hidden"
                   whileInView="visible"
@@ -601,14 +781,17 @@ export default function Home() {
                   className="grid gap-7 md:grid-cols-2 lg:grid-cols-3"
                 >
                   {videos.slice(0, 3).map((item, index) => (
-                    <VideoCard key={item.id || index} item={item} />
+                    <VideoCard
+                      key={item.id || index}
+                      item={item}
+                    />
                   ))}
                 </motion.div>
               ) : (
                 <EmptyState
                   icon={BookOpen}
-                  title="कथा वीडियो शीघ्र उपलब्ध होंगे"
-                  description="यहाँ आपके YouTube चैनल की नवीनतम कथाएँ और प्रवचन प्रदर्शित होंगे।"
+                  title="कथा वीडियो उपलब्ध नहीं हैं"
+                  description="चयनित Playlist या YouTube चैनल पर अभी कोई कथा वीडियो उपलब्ध नहीं मिला।"
                 />
               )}
 
@@ -620,7 +803,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 14: DEVOTIONAL SHORTS
+            SECTION 13: DEVOTIONAL SHORTS
         ================================================== */}
 
         {modules.showShorts && (
@@ -632,7 +815,20 @@ export default function Home() {
                 description="भक्ति और प्रेरणादायक संदेशों के साथ अपने दिन को सकारात्मक बनाएँ।"
               />
 
-              {shorts.length > 0 ? (
+              {shortsLoading ? (
+                <div className="py-12 text-center text-orange-700">
+                  <RefreshCw size={30} className="mx-auto animate-spin" />
+                  <p className="mt-4 text-sm font-semibold">
+                    भक्ति शॉर्ट्स लोड हो रहे हैं...
+                  </p>
+                </div>
+              ) : shortsError ? (
+                <EmptyState
+                  icon={Play}
+                  title="Shorts अभी लोड नहीं हो सके"
+                  description="कृपया कुछ समय बाद पुनः प्रयास करें या सभी Shorts देखें।"
+                />
+              ) : shorts.length > 0 ? (
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                   {shorts.slice(0, 4).map((item, index) => (
                     <VideoCard
@@ -645,8 +841,8 @@ export default function Home() {
               ) : (
                 <EmptyState
                   icon={Play}
-                  title="भक्ति शॉर्ट्स जल्द आ रहे हैं"
-                  description="यहाँ YouTube Shorts और छोटे भक्ति संदेश प्रदर्शित होंगे।"
+                  title="भक्ति शॉर्ट्स उपलब्ध नहीं हैं"
+                  description="चयनित Playlist या YouTube चैनल पर अभी कोई Short उपलब्ध नहीं मिला।"
                 />
               )}
 
@@ -658,7 +854,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 15: KATHAVACHAK
+            SECTION 14: KATHAVACHAK
         ================================================== */}
 
         {modules.showKathavachaks && (
@@ -671,54 +867,77 @@ export default function Home() {
               />
 
               {speakers.length > 0 ? (
-                <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-                  {speakers.slice(0, 3).map((person, index) => (
-                    <motion.div
-                      key={person.id || index}
-                      variants={fadeUp}
-                      initial="hidden"
-                      whileInView="visible"
-                      viewport={{ once: true }}
-                      className="rounded-3xl border border-amber-100 bg-white p-7 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
-                    >
-                      <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
-                        {person.image ? (
-                          <img
-                            src={person.image}
-                            alt={person.name || "कथावाचक"}
-                            className="h-full w-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="font-[var(--font-heading)] text-5xl text-orange-800">
-                            ॐ
-                          </span>
-                        )}
-                      </div>
+  <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+    {speakers.slice(0, 3).map((person, index) => {
+      const profileSlug = person.slug || person.id;
 
-                      <h3 className="mt-6 text-xl font-bold text-stone-900">
-                        {person.name}
-                      </h3>
-
-                      <p className="mt-2 font-semibold text-orange-700">
-                        {person.title || "आध्यात्मिक वक्ता"}
-                      </p>
-
-                      {person.description && (
-                        <p className="mt-3 text-sm leading-7 text-stone-600">
-                          {person.description}
-                        </p>
-                      )}
-                    </motion.div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={Heart}
-                  title="कथावाचकों का परिचय शीघ्र उपलब्ध होगा"
-                  description="यहाँ कथावाचकों के फोटो, परिचय और उनकी कथाओं की जानकारी प्रदर्शित होगी।"
+      return (
+        <Link
+          key={person.id || profileSlug || index}
+          href={`/kathavachaks/${encodeURIComponent(profileSlug)}`}
+          className="block h-full"
+          aria-label={`${person.name || "कथावाचक"} का पूरा परिचय पढ़ें`}
+        >
+          <motion.div
+            variants={fadeUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="h-full rounded-3xl border border-amber-100 bg-white p-7 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
+          >
+            <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
+              {person.image ? (
+                <img
+                  src={person.image}
+                  alt={person.name || "कथावाचक"}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                    event.currentTarget.nextElementSibling.style.display =
+                      "flex";
+                  }}
                 />
-              )}
+              ) : null}
+
+              <span
+                className="h-full w-full items-center justify-center font-[var(--font-heading)] text-5xl text-orange-800"
+                style={{ display: person.image ? "none" : "flex" }}
+              >
+                ॐ
+              </span>
+            </div>
+
+            <h3 className="mt-6 text-xl font-bold text-stone-900">
+              {person.name || "कथावाचक"}
+            </h3>
+
+            <p className="mt-2 font-semibold text-orange-700">
+              {person.title || "आध्यात्मिक वक्ता"}
+            </p>
+
+            {person.description && (
+              <p className="mt-3 line-clamp-3 text-sm leading-7 text-stone-600">
+                {person.description}
+              </p>
+            )}
+
+            <span className="mt-5 inline-flex items-center gap-2 font-bold text-orange-700">
+              पूरा परिचय पढ़ें
+              <ArrowUpRight size={16} />
+            </span>
+          </motion.div>
+        </Link>
+      );
+    })}
+  </div>
+) : (
+  <EmptyState
+    icon={Heart}
+    title="कथावाचकों का परिचय शीघ्र उपलब्ध होगा"
+    description="यहाँ कथावाचकों के फोटो, परिचय और उनकी कथाओं की जानकारी प्रदर्शित होगी।"
+  />
+)}
 
               <SectionPageButton href="/kathavachaks">
                 सभी कथावाचकों का परिचय देखें
@@ -728,7 +947,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 16: EVENT SCHEDULE
+            SECTION 15: EVENT SCHEDULE
         ================================================== */}
 
         {modules.showSchedule && (
@@ -836,7 +1055,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 17: BLOG
+            SECTION 16: BLOG
         ================================================== */}
 
         {modules.showBlog && (
@@ -891,7 +1110,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 18: DEVOTIONAL STORE
+            SECTION 17: DEVOTIONAL STORE
         ================================================== */}
 
         {modules.showStore && (
@@ -966,7 +1185,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 19: ADVERTISEMENT AND SPONSORSHIP
+            SECTION 18: ADVERTISEMENT AND SPONSORSHIP
         ================================================== */}
 
         {modules.showAdvertisements && (
@@ -1027,7 +1246,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 20: MOBILE APP
+            SECTION 19: MOBILE APP
         ================================================== */}
 
         {modules.showAppDownload && app.enabled && (
@@ -1076,7 +1295,7 @@ export default function Home() {
         )}
 
         {/* ==================================================
-            SECTION 21: CONTACT AND SOCIAL LINKS
+            SECTION 20: CONTACT AND SOCIAL LINKS
         ================================================== */}
 
         <section id="contact" className="scroll-mt-28 bg-stone-950 px-5 pt-20 pb-0">

@@ -48,8 +48,13 @@ const navigationItems = {
     href: "/schedule",
     module: "showSchedule"
   },
+  liveUpdates: {
+    label: "लाइव अपडेट्स",
+    href: "/live-updates",
+    module: "showLiveUpdates"
+  },
   blog: {
-    label: "लेख",
+    label: "तथ्यलोक",
     href: "/blog",
     module: "showBlog"
   },
@@ -70,18 +75,21 @@ const navigationItems = {
 };
 
 export default function SiteHeader() {
-  const { modules, navOrder, socialLinks } = siteConfig;
+  const modules = siteConfig.modules || {};
+  const navOrder = siteConfig.navOrder || Object.keys(navigationItems);
+  const socialLinks = siteConfig.socialLinks || {};
 
   const visibleNavigation = navOrder
     .map(key => navigationItems[key])
     .filter(item => {
       if (!item) return false;
       if (!item.module) return true;
-      return modules[item.module];
+      return modules[item.module] === true;
     });
 
   const activeSocialLinks = socialItems.filter(item =>
-    socialLinks?.[item.key]?.trim()
+    typeof socialLinks[item.key] === "string" &&
+    socialLinks[item.key].trim() !== ""
   );
 
   return (
@@ -89,14 +97,11 @@ export default function SiteHeader() {
 
       <div className="container">
 
-        {/* ROW 1: ENGLISH BRAND - CENTER LOGO - HINDI BRAND */}
+        {/* ROW 1: BRAND AND LOGO */}
         <div className="grid min-h-[90px] grid-cols-[1fr_auto_1fr] items-center gap-2 py-3 sm:gap-4">
 
-          {/* LEFT: ENGLISH BRAND */}
-          <Link
-            href="/"
-            className="min-w-0 text-left"
-          >
+          {/* ENGLISH BRAND */}
+          <Link href="/" className="min-w-0 text-left">
             <div className="font-heading text-base font-bold text-[var(--primary)] sm:text-2xl">
               AasthaPravah
             </div>
@@ -105,7 +110,7 @@ export default function SiteHeader() {
             </div>
           </Link>
 
-          {/* CENTER: LOGO */}
+          {/* CENTER LOGO */}
           <Link
             href="/"
             aria-label="AasthaPravah Home"
@@ -114,29 +119,14 @@ export default function SiteHeader() {
             ॐ
           </Link>
 
-          {/* RIGHT: HINDI BRAND */}
-          <Link
-            href="/"
-            className="min-w-0 text-right"
-          >
+          {/* HINDI BRAND */}
+          <Link href="/" className="min-w-0 text-right">
             <div className="font-heading text-[18px] font-bold text-[var(--primary)] sm:text-[27px]">
               आस्था प्रवाह
             </div>
             <div className="text-[9px] text-[var(--muted)] sm:text-xs">
               भक्ति • सनातन • संस्कृति
             </div>
-          </Link>
-        </div>
-
-        {/* MOBILE LANGUAGE AND ADMIN */}
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] py-2 lg:hidden">
-          <GoogleTranslate />
-
-          <Link
-            href="/admin"
-            className="rounded-full bg-orange-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-orange-700"
-          >
-            Admin
           </Link>
         </div>
 
@@ -158,12 +148,12 @@ export default function SiteHeader() {
           </nav>
         </div>
 
-        {/* ROW 3: SOCIAL LINKS, LANGUAGE AND ADMIN */}
-        <div className="hidden min-h-12 items-center justify-end gap-4 border-t border-[var(--border)] py-2 lg:flex">
+        {/* ROW 3: SOCIAL, LANGUAGE AND ADMIN */}
+        <div className="flex min-h-12 items-center justify-end gap-2 border-t border-[var(--border)] py-2 sm:gap-4 lg:gap-4">
 
-          {/* SOCIAL MEDIA */}
+          {/* SOCIAL MEDIA - DESKTOP */}
           {activeSocialLinks.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-2 lg:flex">
               {activeSocialLinks.map(item => {
                 const Icon = item.Icon;
 
@@ -184,17 +174,18 @@ export default function SiteHeader() {
             </div>
           )}
 
-          {/* LANGUAGE SELECTOR */}
+          {/* SINGLE LANGUAGE SELECTOR */}
           <div className="shrink-0">
             <GoogleTranslate />
           </div>
 
-          {/* ADMIN LOGIN BUTTON */}
+          {/* ADMIN LOGIN */}
           <Link
             href="/admin"
-            className="inline-flex shrink-0 items-center justify-center rounded-full border border-orange-600 bg-orange-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-700 hover:bg-orange-700 hover:shadow-md"
+            className="inline-flex shrink-0 items-center justify-center rounded-full border border-orange-600 bg-orange-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:border-orange-700 hover:bg-orange-700 sm:px-5 sm:text-sm"
           >
-            Admin Login
+            <span className="lg:hidden">Admin</span>
+            <span className="hidden lg:inline">Admin Login</span>
           </Link>
         </div>
 

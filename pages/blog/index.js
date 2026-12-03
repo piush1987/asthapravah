@@ -95,7 +95,7 @@ export default function BlogPage() {
   return (
     <>
       <Head>
-        <title>लेख और विचार | {siteConfig.site.name}</title>
+        <title>तथ्यलोक | {siteConfig.site.name}</title>
         <meta
           name="description"
           content="दर्शन, स्वास्थ्य, राजनीति, विज्ञान, खेल, तकनीक और यात्रा से जुड़े ज्ञानवर्धक लेख पढ़ें।"
@@ -114,7 +114,7 @@ export default function BlogPage() {
             </div>
 
             <h1 className="font-heading text-3xl leading-relaxed text-[var(--primary)] md:text-5xl">
-              लेख और विचार
+              तथ्यलोक
             </h1>
 
             <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-stone-600 md:text-lg">

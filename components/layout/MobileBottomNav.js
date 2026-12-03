@@ -10,7 +10,8 @@ import {
   Newspaper,
   ShoppingBag,
   Megaphone,
-  Phone
+  Phone,
+  BellRing
 } from "lucide-react";
 
 const navigationItems = {
@@ -18,6 +19,7 @@ const navigationItems = {
   kathas: { label: "कथाएँ", href: "/kathas", icon: BookOpen, module: "showKathaVideos" },
   shorts: { label: "शॉर्ट्स", href: "/shorts", icon: Clapperboard, module: "showShorts" },
   kathavachaks: { label: "वाचक", href: "/kathavachaks", icon: Mic2, module: "showKathavachaks" },
+  liveUpdates: { label: "अपडेट्स", href: "/live-updates", icon: BellRing, module: "showLiveUpdates" },
   schedule: { label: "कार्यक्रम", href: "/schedule", icon: CalendarDays, module: "showSchedule" },
   blog: { label: "लेख", href: "/blog", icon: Newspaper, module: "showBlog" },
   store: { label: "स्टोर", href: "/store", icon: ShoppingBag, module: "showStore" },
