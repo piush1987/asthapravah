@@ -1,6 +1,7 @@
 
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -125,16 +126,19 @@ export default function LiveUpdatesPage() {
                   className="overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl"
                 >
                   {item.image && (
-                    <div className="overflow-hidden bg-amber-50">
-                      <img
+                    <div className="relative h-56 overflow-hidden bg-amber-50 sm:h-64">
+                      <Image
                         src={item.image}
                         alt={
                           item.title ||
                           item.category ||
                           "Live Update"
                         }
-                        className="max-h-80 w-full object-cover"
+                        fill
+                        sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
                         loading="lazy"
+                        unoptimized
+                        className="object-cover"
                       />
                     </div>
                   )}

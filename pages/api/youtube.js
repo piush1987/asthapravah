@@ -2,10 +2,16 @@
 import siteConfig from "@/data/siteConfig";
 
 const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3";
+const MAX_RESULTS_LIMIT = 50;
+const MAX_PAGES_PER_REQUEST = 5;
+const CURSOR_VERSION = 2;
 
-// ISO 8601 duration को seconds में बदलना
+// --------------------------------------------------
+// Duration Helpers
+// --------------------------------------------------
+
 function getDurationInSeconds(duration = "") {
-  const match = duration.match(
+  const match = String(duration).match(
     /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/
   );
 
@@ -18,29 +24,10 @@ function getDurationInSeconds(duration = "") {
   );
 }
 
-// Channel URL से Handle या Channel ID निकालना
-function getChannelIdentifier(channelUrl = "") {
-  if (!channelUrl) return null;
+// --------------------------------------------------
+// YouTube API Request
+// --------------------------------------------------
 
-  try {
-    const url = new URL(channelUrl);
-    const parts = url.pathname.split("/").filter(Boolean);
-
-    if (parts[0]?.startsWith("@")) {
-      return { type: "forHandle", value: parts[0] };
-    }
-
-    if (parts[0] === "channel" && parts[1]) {
-      return { type: "id", value: parts[1] };
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-// API Request
 async function youtubeRequest(endpoint, params, apiKey) {
   const url = new URL(`${YOUTUBE_API_BASE}/${endpoint}`);
 
@@ -70,19 +57,41 @@ async function youtubeRequest(endpoint, params, apiKey) {
   return data;
 }
 
-// Channel की Uploads Playlist प्राप्त करना
-async function resolveUploadsPlaylist(source, apiKey) {
-  if (source.playlistId) {
-    return source.playlistId;
-  }
+// --------------------------------------------------
+// Channel Helpers
+// --------------------------------------------------
 
-  let channelId = source.channelId;
+function getChannelIdentifier(channelUrl = "") {
+  if (!channelUrl) return null;
+
+  try {
+    const url = new URL(channelUrl);
+    const parts = url.pathname.split("/").filter(Boolean);
+
+    if (parts[0]?.startsWith("@")) {
+      return { type: "forHandle", value: parts[0] };
+    }
+
+    if (parts[0] === "channel" && parts[1]) {
+      return { type: "id", value: parts[1] };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveChannel(source, apiKey) {
+  let channelId = source.channelId || "";
 
   if (!channelId) {
     const identifier = getChannelIdentifier(source.channelUrl);
 
     if (!identifier) {
-      throw new Error("Valid YouTube Channel URL or Channel ID is required.");
+      throw new Error(
+        "Valid YouTube Channel URL or Channel ID is required."
+      );
     }
 
     const params = { part: "id,contentDetails" };
@@ -93,72 +102,73 @@ async function resolveUploadsPlaylist(source, apiKey) {
       params.id = identifier.value;
     }
 
-    const channelData = await youtubeRequest(
-      "channels",
-      params,
-      apiKey
-    );
+    const data = await youtubeRequest("channels", params, apiKey);
+    channelId = data.items?.[0]?.id || "";
+  }
 
-    const channel = channelData.items?.[0];
-
-    if (!channel) {
-      throw new Error("YouTube channel could not be found.");
-    }
-
-    const uploadsPlaylist =
-      channel.contentDetails?.relatedPlaylists?.uploads;
-
-    if (!uploadsPlaylist) {
-      throw new Error("Channel uploads playlist was not found.");
-    }
-
-    return uploadsPlaylist;
+  if (!channelId) {
+    throw new Error("YouTube channel could not be found.");
   }
 
   const channelData = await youtubeRequest(
     "channels",
-    { part: "contentDetails", id: channelId },
+    {
+      part: "id,contentDetails",
+      id: channelId,
+    },
     apiKey
   );
 
-  const uploadsPlaylist =
-    channelData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  const channel = channelData.items?.[0];
 
-  if (!uploadsPlaylist) {
+  if (!channel) {
+    throw new Error("YouTube channel could not be found.");
+  }
+
+  const uploadsPlaylistId =
+    channel.contentDetails?.relatedPlaylists?.uploads;
+
+  if (!uploadsPlaylistId) {
     throw new Error("Channel uploads playlist was not found.");
   }
 
-  return uploadsPlaylist;
+  return { channelId, uploadsPlaylistId };
 }
 
-// Playlist के Video IDs की जानकारी प्राप्त करना
+// --------------------------------------------------
+// Video Details
+// --------------------------------------------------
+
 async function fetchVideoDetails(videoIds, type, apiKey) {
   if (!videoIds.length) return [];
+
+  const uniqueIds = [...new Set(videoIds)].slice(
+    0,
+    MAX_RESULTS_LIMIT
+  );
 
   const videoData = await youtubeRequest(
     "videos",
     {
       part: "snippet,contentDetails",
-      id: videoIds.join(","),
+      id: uniqueIds.join(","),
     },
     apiKey
   );
 
-  // API के परिणाम को Playlist के मूल क्रम में रखना
   const videoMap = new Map(
     (videoData.items || []).map((video) => [video.id, video])
   );
 
-  return videoIds
+  return uniqueIds
     .map((id) => videoMap.get(id))
     .filter(Boolean)
     .map((video) => {
       const snippet = video.snippet || {};
-      const contentDetails = video.contentDetails || {};
+      const details = video.contentDetails || {};
       const thumbnails = snippet.thumbnails || {};
-
       const durationSeconds = getDurationInSeconds(
-        contentDetails.duration || ""
+        details.duration || ""
       );
 
       return {
@@ -174,7 +184,7 @@ async function fetchVideoDetails(videoIds, type, apiKey) {
           `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`,
         publishedAt: snippet.publishedAt || "",
         channelTitle: snippet.channelTitle || "",
-        duration: contentDetails.duration || "",
+        duration: details.duration || "",
         durationSeconds,
         videoUrl: `https://www.youtube.com/watch?v=${video.id}`,
         embedUrl: `https://www.youtube-nocookie.com/embed/${video.id}`,
@@ -183,7 +193,10 @@ async function fetchVideoDetails(videoIds, type, apiKey) {
     });
 }
 
-// Shorts और Kathas का Filter
+// --------------------------------------------------
+// Video Classification
+// --------------------------------------------------
+
 function filterVideos(videos, source, type) {
   if (type === "shorts") {
     const maxDuration = Number(source.maxDurationSeconds || 180);
@@ -206,120 +219,277 @@ function filterVideos(videos, source, type) {
   );
 }
 
-// Pagination Cursor को सुरक्षित रूप से encode करना
-function encodeCursor(cursor) {
-  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+function sortByPublishedDate(videos) {
+  return [...videos].sort((a, b) => {
+    const dateA = new Date(a.publishedAt || 0).getTime();
+    const dateB = new Date(b.publishedAt || 0).getTime();
+    return dateB - dateA;
+  });
 }
 
-// Pagination Cursor को decode करना
-function decodeCursor(token) {
-  if (!token) {
-    return {
-      playlistPageToken: null,
-      pendingVideoIds: [],
-    };
+// ==================================================
+// HOMEPAGE FETCH
+// Playlist configured => ONLY that playlist
+// No playlist => latest channel uploads
+// This mode NEVER appends channel videos to a playlist.
+// ==================================================
+
+async function fetchHomepageVideos(source, type, apiKey) {
+  const targetCount = type === "kathas" ? 3 : 4;
+
+  // Homepage source selection is intentionally independent
+  // of includeChannelVideos.
+  let playlistId = source.playlistId || "";
+
+  if (!playlistId) {
+    const channel = await resolveChannel(source, apiKey);
+    playlistId = channel.uploadsPlaylistId;
   }
-
-  try {
-    const decoded = JSON.parse(
-      Buffer.from(token, "base64url").toString("utf8")
-    );
-
-    if (decoded?.version === 1) {
-      return {
-        playlistPageToken: decoded.playlistPageToken || null,
-        pendingVideoIds: decoded.pendingVideoIds || [],
-      };
-    }
-  } catch {
-    // पुराने YouTube pageToken को भी स्वीकार करें
-  }
-
-  return {
-    playlistPageToken: token,
-    pendingVideoIds: [],
-  };
-}
-
-// निर्धारित संख्या में Shorts / Kathas प्राप्त करना
-async function fetchVideos(source, type, apiKey, pageToken) {
-  const playlistId = await resolveUploadsPlaylist(source, apiKey);
-
-  const targetCount = Math.min(
-    Math.max(Number(source.maxResults) || 50, 1),
-    50
-  );
-
-  const cursor = decodeCursor(pageToken);
-
-  let playlistPageToken = cursor.playlistPageToken;
-  let pendingVideoIds = cursor.pendingVideoIds;
 
   const videos = [];
-
-  // एक अनुरोध में अधिकतम 5 Playlist pages जाँचेंगे
-  // ताकि API request बहुत लंबी न हो
+  const seen = new Set();
+  let pageToken = null;
   let pagesScanned = 0;
-  const maxPagesPerRequest = 5;
 
   while (
     videos.length < targetCount &&
-    pagesScanned < maxPagesPerRequest
+    pagesScanned < MAX_PAGES_PER_REQUEST
   ) {
-    // पिछले पेज में बची हुई matching videos पहले लें
-    if (pendingVideoIds.length > 0) {
-      const pendingVideos = await fetchVideoDetails(
-        pendingVideoIds,
-        type,
-        apiKey
-      );
-
-      const matchingPending = filterVideos(
-        pendingVideos,
-        source,
-        type
-      );
-
-      const remaining = targetCount - videos.length;
-
-      videos.push(...matchingPending.slice(0, remaining));
-
-      pendingVideoIds = matchingPending
-        .slice(remaining)
-        .map((video) => video.id);
-
-      if (videos.length >= targetCount) {
-        break;
-      }
-    }
-
-    // Playlist समाप्त हो गई और कोई pending video नहीं है
-   if (
-  !playlistPageToken &&
-  (pagesScanned > 0 || cursor.pendingVideoIds.length > 0)
-) {
-  break;
-}
-
-    const playlistParams = {
+    const params = {
       part: "snippet,contentDetails",
       playlistId,
       maxResults: 50,
     };
 
-    if (playlistPageToken) {
-      playlistParams.pageToken = playlistPageToken;
-    }
+    if (pageToken) params.pageToken = pageToken;
 
     const playlistData = await youtubeRequest(
       "playlistItems",
-      playlistParams,
+      params,
       apiKey
     );
 
     pagesScanned++;
+    pageToken = playlistData.nextPageToken || null;
 
-    playlistPageToken = playlistData.nextPageToken || null;
+    const ids = (playlistData.items || [])
+      .map(
+        (item) =>
+          item.contentDetails?.videoId ||
+          item.snippet?.resourceId?.videoId
+      )
+      .filter((id) => id && !seen.has(id));
+
+    ids.forEach((id) => seen.add(id));
+
+    if (ids.length) {
+      const details = await fetchVideoDetails(ids, type, apiKey);
+      const matching = sortByPublishedDate(
+        filterVideos(details, source, type)
+      );
+
+      videos.push(...matching);
+    }
+
+    if (!pageToken) break;
+  }
+
+  return {
+    videos: sortByPublishedDate(videos).slice(0, targetCount),
+    nextPageToken: null,
+    sources: {
+      playlistComplete: !pageToken,
+      channelComplete: true,
+      homepageSource: source.playlistId
+        ? "configured-playlist"
+        : "channel-uploads",
+    },
+  };
+}
+
+// --------------------------------------------------
+// Cursor Helpers - Listing Pages
+// --------------------------------------------------
+
+function createEmptySourceState(done = false) {
+  return {
+    started: false,
+    pageToken: null,
+    pendingVideoIds: [],
+    done,
+  };
+}
+
+function createInitialCursor(source) {
+  const featuredIds = Array.isArray(source.featuredVideoIds)
+    ? [...new Set(source.featuredVideoIds)].filter(
+        (id) =>
+          typeof id === "string" &&
+          /^[a-zA-Z0-9_-]{11}$/.test(id)
+      )
+    : [];
+
+  return {
+    version: CURSOR_VERSION,
+    featuredPendingIds: featuredIds.slice(0, MAX_RESULTS_LIMIT),
+    playlist: createEmptySourceState(!source.playlistId),
+    channel: createEmptySourceState(!source.includeChannelVideos),
+    seenIds: [],
+  };
+}
+
+function encodeCursor(cursor) {
+  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+}
+
+function decodeCursor(token, source) {
+  if (!token) return createInitialCursor(source);
+
+  try {
+    if (typeof token !== "string" || token.length > 50000) {
+      throw new Error("Invalid pagination cursor.");
+    }
+
+    const decoded = JSON.parse(
+      Buffer.from(token, "base64url").toString("utf8")
+    );
+
+    if (decoded?.version !== CURSOR_VERSION) {
+      throw new Error("Invalid cursor version.");
+    }
+
+    function normalizeState(state, defaultDone = false) {
+      return {
+        started: Boolean(state?.started),
+        pageToken: state?.pageToken || null,
+        pendingVideoIds: Array.isArray(state?.pendingVideoIds)
+          ? state.pendingVideoIds.filter(
+              (id) =>
+                typeof id === "string" &&
+                /^[a-zA-Z0-9_-]{11}$/.test(id)
+            )
+          : [],
+        done:
+          state?.done === undefined
+            ? defaultDone
+            : Boolean(state.done),
+      };
+    }
+
+    return {
+      version: CURSOR_VERSION,
+      featuredPendingIds: Array.isArray(decoded.featuredPendingIds)
+        ? decoded.featuredPendingIds.filter(
+            (id) =>
+              typeof id === "string" &&
+              /^[a-zA-Z0-9_-]{11}$/.test(id)
+          )
+        : [],
+      playlist: normalizeState(
+        decoded.playlist,
+        !source.playlistId
+      ),
+      channel: normalizeState(
+        decoded.channel,
+        !source.includeChannelVideos
+      ),
+      seenIds: Array.isArray(decoded.seenIds)
+        ? decoded.seenIds
+            .filter(
+              (id) =>
+                typeof id === "string" &&
+                /^[a-zA-Z0-9_-]{11}$/.test(id)
+            )
+            .slice(-2000)
+        : [],
+    };
+  } catch {
+    throw new Error(
+      "Pagination session expired or invalid. Please refresh the page."
+    );
+  }
+}
+
+// --------------------------------------------------
+// Fetch One Listing Source
+// --------------------------------------------------
+
+async function fetchSourceBatch({
+  playlistId,
+  state,
+  source,
+  type,
+  apiKey,
+  limit,
+  seenIds,
+}) {
+  const videos = [];
+  const seen = new Set(seenIds);
+  let pagesScanned = 0;
+
+  while (
+    videos.length < limit &&
+    pagesScanned < MAX_PAGES_PER_REQUEST &&
+    !state.done
+  ) {
+    if (state.pendingVideoIds.length > 0) {
+      const pendingIds = state.pendingVideoIds;
+      state.pendingVideoIds = [];
+
+      const pendingVideos = await fetchVideoDetails(
+        pendingIds,
+        type,
+        apiKey
+      );
+
+      const matchingVideos = sortByPublishedDate(
+        filterVideos(pendingVideos, source, type).filter(
+          (video) => !seen.has(video.id)
+        )
+      );
+
+      const remaining = limit - videos.length;
+      const selected = matchingVideos.slice(0, remaining);
+
+      videos.push(...selected);
+      selected.forEach((video) => seen.add(video.id));
+
+      state.pendingVideoIds = matchingVideos
+        .slice(remaining)
+        .map((video) => video.id);
+
+      if (
+        videos.length >= limit ||
+        state.pendingVideoIds.length > 0
+      ) {
+        break;
+      }
+    }
+
+    if (state.started && !state.pageToken) {
+      state.done = true;
+      break;
+    }
+
+    if (state.done) break;
+
+    const params = {
+      part: "snippet,contentDetails",
+      playlistId,
+      maxResults: 50,
+    };
+
+    if (state.pageToken) params.pageToken = state.pageToken;
+
+    const playlistData = await youtubeRequest(
+      "playlistItems",
+      params,
+      apiKey
+    );
+
+    pagesScanned++;
+    state.started = true;
+    state.pageToken = playlistData.nextPageToken || null;
 
     const videoIds = (playlistData.items || [])
       .map(
@@ -329,57 +499,167 @@ async function fetchVideos(source, type, apiKey, pageToken) {
       )
       .filter(Boolean);
 
-    if (videoIds.length === 0) {
-      if (!playlistPageToken) break;
-      continue;
+    if (videoIds.length) {
+      const pageVideos = await fetchVideoDetails(
+        videoIds,
+        type,
+        apiKey
+      );
+
+      const matchingVideos = sortByPublishedDate(
+        filterVideos(pageVideos, source, type).filter(
+          (video) => !seen.has(video.id)
+        )
+      );
+
+      const remaining = limit - videos.length;
+      const selected = matchingVideos.slice(0, remaining);
+
+      videos.push(...selected);
+      selected.forEach((video) => seen.add(video.id));
+
+      state.pendingVideoIds = matchingVideos
+        .slice(remaining)
+        .map((video) => video.id);
     }
 
-    const pageVideos = await fetchVideoDetails(
-      videoIds,
-      type,
-      apiKey
-    );
-
-    const matchingVideos = filterVideos(
-      pageVideos,
-      source,
-      type
-    );
-
-    const remaining = targetCount - videos.length;
-
-    videos.push(...matchingVideos.slice(0, remaining));
-
-    // यदि 50 से अधिक matching videos मिलीं तो बाकी अगले अनुरोध के लिए रखें
-    pendingVideoIds = matchingVideos
-      .slice(remaining)
-      .map((video) => video.id);
-
-    if (videos.length >= targetCount) {
-      break;
+    if (!state.pageToken && !state.pendingVideoIds.length) {
+      state.done = true;
     }
 
-    if (!playlistPageToken && pendingVideoIds.length === 0) {
+    if (
+      videos.length >= limit ||
+      state.pendingVideoIds.length > 0
+    ) {
       break;
     }
   }
 
+  return {
+    videos,
+    state,
+    seenIds: [...seen],
+  };
+}
+
+// --------------------------------------------------
+// Listing Page Fetch Logic
+// --------------------------------------------------
+
+async function fetchVideos(source, type, apiKey, pageToken) {
+  const targetCount = Math.min(
+    Math.max(Number(source.maxResults) || 50, 1),
+    MAX_RESULTS_LIMIT
+  );
+
+  const cursor = decodeCursor(pageToken, source);
+  const videos = [];
+  const seen = new Set(cursor.seenIds);
+
+  // 1. Featured videos first
+  if (cursor.featuredPendingIds.length > 0) {
+    const featuredVideos = await fetchVideoDetails(
+      cursor.featuredPendingIds,
+      type,
+      apiKey
+    );
+
+    const validFeatured = filterVideos(
+      featuredVideos,
+      source,
+      type
+    ).filter((video) => !seen.has(video.id));
+
+    const selected = validFeatured.slice(0, targetCount);
+    videos.push(...selected);
+    selected.forEach((video) => seen.add(video.id));
+
+    cursor.featuredPendingIds = validFeatured
+      .slice(targetCount)
+      .map((video) => video.id);
+
+    if (cursor.featuredPendingIds.length > 0) {
+      cursor.seenIds = [...seen].slice(-2000);
+
+      return {
+        videos,
+        nextPageToken: encodeCursor(cursor),
+        sources: {
+          playlistComplete: cursor.playlist.done,
+          channelComplete: cursor.channel.done,
+        },
+      };
+    }
+  }
+
+  // 2. Configured playlist first
+  if (
+    videos.length < targetCount &&
+    source.playlistId &&
+    !cursor.playlist.done
+  ) {
+    const result = await fetchSourceBatch({
+      playlistId: source.playlistId,
+      state: cursor.playlist,
+      source,
+      type,
+      apiKey,
+      limit: targetCount - videos.length,
+      seenIds: [...seen],
+    });
+
+    videos.push(...result.videos);
+    result.seenIds.forEach((id) => seen.add(id));
+    cursor.playlist = result.state;
+  }
+
+  // 3. Channel uploads only after playlist completes
+  if (
+    videos.length < targetCount &&
+    source.includeChannelVideos &&
+    cursor.playlist.done &&
+    !cursor.channel.done
+  ) {
+    const channel = await resolveChannel(source, apiKey);
+
+    const result = await fetchSourceBatch({
+      playlistId: channel.uploadsPlaylistId,
+      state: cursor.channel,
+      source,
+      type,
+      apiKey,
+      limit: targetCount - videos.length,
+      seenIds: [...seen],
+    });
+
+    videos.push(...result.videos);
+    result.seenIds.forEach((id) => seen.add(id));
+    cursor.channel = result.state;
+  }
+
+  cursor.seenIds = [...seen].slice(-2000);
+
   const nextPageToken =
-    pendingVideoIds.length > 0 || playlistPageToken
-      ? encodeCursor({
-          version: 1,
-          playlistPageToken,
-          pendingVideoIds,
-        })
+    cursor.featuredPendingIds.length > 0 ||
+    !cursor.playlist.done ||
+    !cursor.channel.done
+      ? encodeCursor(cursor)
       : null;
 
   return {
     videos,
     nextPageToken,
+    sources: {
+      playlistComplete: cursor.playlist.done,
+      channelComplete: cursor.channel.done,
+    },
   };
 }
 
+// --------------------------------------------------
 // API Route Handler
+// --------------------------------------------------
+
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", ["GET"]);
@@ -427,12 +707,16 @@ export default async function handler(req, res) {
   }
 
   try {
-    const result = await fetchVideos(
-      source,
-      type,
-      apiKey,
-      req.query.pageToken
-    );
+    const isHomepage = req.query.homepage === "1";
+
+    const result = isHomepage
+      ? await fetchHomepageVideos(source, type, apiKey)
+      : await fetchVideos(
+          source,
+          type,
+          apiKey,
+          req.query.pageToken || null
+        );
 
     const cacheSeconds = Math.max(
       Number(youtubeConfig.cacheSeconds) || 1800,
@@ -447,10 +731,15 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       type,
-      source: source.channelUrl || source.channelId || "",
+      mode: isHomepage ? "homepage" : "listing",
+      source:
+        source.channelUrl ||
+        source.channelId ||
+        "",
       fetchedAt: new Date().toISOString(),
       totalVideos: result.videos.length,
       nextPageToken: result.nextPageToken,
+      sources: result.sources,
       videos: result.videos,
     });
   } catch (error) {

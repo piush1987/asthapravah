@@ -1,5 +1,7 @@
+
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -122,13 +124,15 @@ export default function KathavachaksPage() {
                       className="block h-full"
                     >
                       <div className="px-7 pt-8">
-                        <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
+                        <div className="relative mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
                           {person.image ? (
-                            <img
+                            <Image
                               src={person.image}
                               alt={person.name || "कथावाचक"}
-                              className="h-full w-full object-cover"
-                              loading="lazy"
+                              fill
+                              sizes="144px"
+                              unoptimized
+                              className="object-cover"
                               onError={(event) => {
                                 event.currentTarget.style.display = "none";
                                 event.currentTarget.nextElementSibling.style.display =
@@ -138,7 +142,7 @@ export default function KathavachaksPage() {
                           ) : null}
 
                           <span
-                            className="h-full w-full items-center justify-center font-[var(--font-heading)] text-5xl text-orange-800"
+                            className="absolute inset-0 flex h-full w-full items-center justify-center font-[var(--font-heading)] text-5xl text-orange-800"
                             style={{
                               display: person.image ? "none" : "flex",
                             }}

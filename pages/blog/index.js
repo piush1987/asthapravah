@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowRight,
   BookOpen,
   CalendarDays,
   FolderOpen,
-  RefreshCw
+  RefreshCw,
 } from "lucide-react";
 import siteConfig from "@/data/siteConfig";
 
@@ -23,14 +24,14 @@ function formatDate(date) {
   return parsedDate.toLocaleDateString("hi-IN", {
     day: "numeric",
     month: "long",
-    year: "numeric"
+    year: "numeric",
   });
 }
 
 export default function BlogPage() {
   const [blogData, setBlogData] = useState({
     categories: [],
-    posts: []
+    posts: [],
   });
 
   const [loading, setLoading] = useState(true);
@@ -59,7 +60,7 @@ export default function BlogPage() {
         if (active) {
           setBlogData({
             categories: data.categories || [],
-            posts: data.posts || []
+            posts: data.posts || [],
           });
         }
       } catch (err) {
@@ -87,7 +88,7 @@ export default function BlogPage() {
     "Science Desk": "🔬",
     "Sports Desk": "🏆",
     "Technology Desk": "💻",
-    "Travel Desk": "✈️"
+    "Travel Desk": "✈️",
   };
 
   const latestPosts = blogData.posts.slice(0, 6);
@@ -103,11 +104,9 @@ export default function BlogPage() {
       </Head>
 
       <main className="min-h-screen bg-[var(--background)]">
-
         {/* PAGE HERO */}
         <section className="relative overflow-hidden border-b border-[var(--border)] bg-gradient-to-br from-orange-50 via-[var(--background)] to-amber-50 py-16 md:py-20">
           <div className="container relative z-10 mx-auto px-4 text-center">
-
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-[var(--primary)]">
               <BookOpen size={17} />
               ज्ञान • विचार • विमर्श
@@ -131,12 +130,10 @@ export default function BlogPage() {
                 {blogData.posts.length} Articles
               </span>
             </div>
-
           </div>
         </section>
 
         <div className="container mx-auto px-4 py-12 md:py-16">
-
           {/* LOADING */}
           {loading && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -168,7 +165,6 @@ export default function BlogPage() {
 
           {!loading && !error && (
             <>
-
               {/* BLOG CATEGORIES */}
               <section>
                 <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -189,7 +185,6 @@ export default function BlogPage() {
 
                 {blogData.categories.length > 0 ? (
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-
                     {blogData.categories.map((category) => (
                       <Link
                         key={category.label}
@@ -217,7 +212,6 @@ export default function BlogPage() {
                         </div>
                       </Link>
                     ))}
-
                   </div>
                 ) : (
                   <p className="rounded-xl border border-[var(--border)] p-6 text-center text-stone-500">
@@ -246,7 +240,6 @@ export default function BlogPage() {
 
                 {latestPosts.length > 0 ? (
                   <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-
                     {latestPosts.map((post) => (
                       <article
                         key={post.id}
@@ -254,25 +247,24 @@ export default function BlogPage() {
                       >
                         <Link href={`/blog/post/${encodeURIComponent(post.id)}`}>
                           <div className="relative aspect-[16/9] overflow-hidden bg-orange-50">
-
                             {post.thumbnail ? (
-                              <img
+                              <Image
                                 src={post.thumbnail}
-                                alt={post.title}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                alt={post.title || "Blog article"}
+                                fill
+                                sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                                unoptimized
+                                className="object-cover transition duration-500 group-hover:scale-105"
                               />
                             ) : (
                               <div className="flex h-full items-center justify-center text-5xl">
                                 📖
                               </div>
                             )}
-
                           </div>
                         </Link>
 
                         <div className="p-5">
-
                           {post.labels?.length > 0 && (
                             <div className="mb-3 flex flex-wrap gap-2">
                               {post.labels.map((label) => (
@@ -300,7 +292,6 @@ export default function BlogPage() {
                           )}
 
                           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
-
                             <span className="flex items-center gap-2 text-xs text-stone-500">
                               <CalendarDays size={14} />
                               {formatDate(post.published)}
@@ -313,19 +304,16 @@ export default function BlogPage() {
                               पूरा पढ़ें
                               <ArrowRight size={16} />
                             </Link>
-
                           </div>
                         </div>
                       </article>
                     ))}
-
                   </div>
                 ) : (
                   <p className="rounded-xl border border-[var(--border)] p-6 text-center text-stone-500">
                     अभी कोई लेख उपलब्ध नहीं है।
                   </p>
                 )}
-
               </section>
 
               {/* ORIGINAL BLOG LINK */}
@@ -342,10 +330,8 @@ export default function BlogPage() {
                   </a>
                 </div>
               )}
-
             </>
           )}
-
         </div>
       </main>
     </>

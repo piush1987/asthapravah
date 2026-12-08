@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Head from "next/head";
 import siteConfig from "@/data/siteConfig";
 import YouTubeVideoCard from "@/components/media/YouTubeVideoCard";
@@ -14,7 +14,7 @@ export default function ShortsPage() {
   const [nextPageToken, setNextPageToken] = useState(null);
 
   // शुरुआती 50 Shorts प्राप्त करना
-  async function fetchShorts() {
+  const fetchShorts = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -35,7 +35,7 @@ export default function ShortsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   // अगले 50 Shorts प्राप्त करना
   async function loadMoreShorts() {
@@ -84,8 +84,14 @@ export default function ShortsPage() {
   }
 
   useEffect(() => {
-    fetchShorts();
-  }, []);
+    const timerId = setTimeout(() => {
+      fetchShorts();
+    }, 0);
+
+    return () => {
+      clearTimeout(timerId);
+    };
+  }, [fetchShorts]);
 
   return (
     <>

@@ -72,41 +72,53 @@ export default function LivePlayer({
   const isDirectVideo =
     /\.(mp4|webm|ogg)(\?.*)?$/i.test(customUrl);
 
-  // Manual YouTube Video ID / URL
   const manualVideoId =
     streamMode === "manual"
       ? getYouTubeId(liveStream?.liveYoutubeId || "")
       : "";
 
+  const requiresLiveCheck =
+    liveStream?.enabled !== false &&
+    streamType === "youtube" &&
+    streamMode !== "manual";
+
+  // Identify the exact configuration for which the API result applies.
+  const checkKey = JSON.stringify([
+    streamType,
+    streamMode,
+    liveStream?.enabled,
+    liveStream?.liveYoutubeId,
+    liveStream?.channelId,
+    liveStream?.channelUrl,
+    liveStream?.pollIntervalSeconds,
+  ]);
+
   // --------------------------------------------------
-  // States
+  // State
   // --------------------------------------------------
 
   const [liveData, setLiveData] = useState(null);
-  const [checking, setChecking] = useState(true);
+
+  const checking =
+    requiresLiveCheck &&
+    liveData?.checkKey !== checkKey;
 
   // --------------------------------------------------
   // Check YouTube Live Status
   // --------------------------------------------------
 
   useEffect(() => {
-    let active = true;
-    let inFlight = false;
-    let controller = null;
-
-    // No API check required for these modes
     if (
       liveStream?.enabled === false ||
       streamType !== "youtube" ||
       streamMode === "manual"
     ) {
-      setChecking(false);
-      setLiveData(null);
-
-      return () => {
-        active = false;
-      };
+      return undefined;
     }
+
+    let active = true;
+    let inFlight = false;
+    let controller = null;
 
     async function loadLiveStatus() {
       if (inFlight) {
@@ -148,12 +160,12 @@ export default function LivePlayer({
             : "";
 
         setLiveData({
+          checkKey,
           success: data?.success === true,
           isLive: Boolean(videoId),
           videoId,
           source: data?.source || "offline",
         });
-
       } catch (error) {
         if (!active) {
           return;
@@ -167,31 +179,24 @@ export default function LivePlayer({
           console.error("Live status check failed:", error);
         }
 
-        // API failure or timeout is not a confirmed Live status
+        // API failure or timeout is not a confirmed Live status.
         setLiveData({
+          checkKey,
           success: false,
           isLive: false,
           videoId: "",
           source: "offline",
         });
-
       } finally {
         if (timeoutId) {
           clearTimeout(timeoutId);
         }
 
         inFlight = false;
-
-        if (active) {
-          setChecking(false);
-        }
       }
     }
 
     // Initial check
-    setChecking(true);
-    setLiveData(null);
-
     loadLiveStatus();
 
     // Automatic polling
@@ -211,14 +216,11 @@ export default function LivePlayer({
       clearInterval(interval);
       controller?.abort();
     };
-
   }, [
+    checkKey,
     streamType,
     streamMode,
     liveStream?.enabled,
-    liveStream?.liveYoutubeId,
-    liveStream?.channelId,
-    liveStream?.channelUrl,
     liveStream?.pollIntervalSeconds,
   ]);
 
@@ -283,14 +285,12 @@ export default function LivePlayer({
   // --------------------------------------------------
 
   const liveId =
-    liveData?.isLive === true
+    liveData?.checkKey === checkKey && liveData?.isLive === true
       ? getYouTubeId(liveData?.videoId || "")
       : "";
 
   if (
-    streamType === "youtube" &&
-    liveStream?.enabled !== false &&
-    streamMode !== "manual" &&
+    requiresLiveCheck &&
     liveId
   ) {
     return (
@@ -336,11 +336,9 @@ export default function LivePlayer({
 
   return (
     <div className="relative flex aspect-video flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-orange-950 via-orange-900 to-stone-950 px-6 text-center text-white">
-
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.14),transparent_65%)]" />
 
       <div className="relative z-10 flex flex-col items-center">
-
         <Radio
           size={52}
           className="mb-5 text-amber-300"
@@ -366,7 +364,6 @@ export default function LivePlayer({
             YouTube चैनल खोलें
           </a>
         )}
-
       </div>
     </div>
   );

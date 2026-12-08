@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/router";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
-  RefreshCw
+  RefreshCw,
 } from "lucide-react";
 import siteConfig from "@/data/siteConfig";
 
@@ -23,7 +24,7 @@ function formatDate(date) {
   return parsedDate.toLocaleDateString("hi-IN", {
     day: "numeric",
     month: "long",
-    year: "numeric"
+    year: "numeric",
   });
 }
 
@@ -89,9 +90,7 @@ export default function BlogCategoryPage() {
   return (
     <>
       <Head>
-        <title>
-          {categoryName} | {siteConfig.site.name}
-        </title>
+        <title>{`${categoryName} | ${siteConfig.site.name}`}</title>
 
         <meta
           name="description"
@@ -100,11 +99,9 @@ export default function BlogCategoryPage() {
       </Head>
 
       <main className="min-h-screen bg-[var(--background)]">
-
         {/* CATEGORY HERO */}
         <section className="border-b border-[var(--border)] bg-gradient-to-br from-orange-50 via-[var(--background)] to-amber-50 py-14 md:py-16">
           <div className="container mx-auto px-4">
-
             <Link
               href="/blog"
               className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-[var(--primary)] hover:gap-3"
@@ -130,12 +127,10 @@ export default function BlogCategoryPage() {
                 {posts.length} लेख उपलब्ध
               </p>
             )}
-
           </div>
         </section>
 
         <div className="container mx-auto px-4 py-12 md:py-16">
-
           {/* LOADING */}
           {loading && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -171,34 +166,31 @@ export default function BlogCategoryPage() {
             <>
               {posts.length > 0 ? (
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-
                   {posts.map((post) => (
                     <article
                       key={post.id}
                       className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
                     >
-
                       <Link href={`/blog/post/${encodeURIComponent(post.id)}`}>
                         <div className="relative aspect-[16/9] overflow-hidden bg-orange-50">
-
                           {post.thumbnail ? (
-                            <img
+                            <Image
                               src={post.thumbnail}
-                              alt={post.title}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                              alt={post.title || "Blog article"}
+                              fill
+                              sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                              unoptimized
+                              className="object-cover transition duration-500 group-hover:scale-105"
                             />
                           ) : (
                             <div className="flex h-full items-center justify-center text-5xl">
                               📖
                             </div>
                           )}
-
                         </div>
                       </Link>
 
                       <div className="p-5">
-
                         <div className="mb-3">
                           <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-[var(--primary)]">
                             {categoryName}
@@ -218,7 +210,6 @@ export default function BlogCategoryPage() {
                         )}
 
                         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
-
                           <span className="flex items-center gap-2 text-xs text-stone-500">
                             <CalendarDays size={14} />
                             {formatDate(post.published)}
@@ -231,12 +222,10 @@ export default function BlogCategoryPage() {
                             पूरा पढ़ें
                             <ArrowRight size={16} />
                           </Link>
-
                         </div>
                       </div>
                     </article>
                   ))}
-
                 </div>
               ) : (
                 <div className="rounded-2xl border border-[var(--border)] bg-white px-6 py-16 text-center">
@@ -257,7 +246,6 @@ export default function BlogCategoryPage() {
               )}
             </>
           )}
-
         </div>
       </main>
     </>

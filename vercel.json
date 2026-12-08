@@ -1,0 +1,9 @@
+
+{
+  "crons": [
+    {
+      "path": "/api/library/collect",
+      "schedule": "0 2 * * *"
+    }
+  ]
+}

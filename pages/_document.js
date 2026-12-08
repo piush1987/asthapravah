@@ -5,6 +5,18 @@ export default function Document() {
   return (
     <Html lang="hi">
       <Head>
+        {/* Website Favicon */}
+        <link
+          rel="icon"
+          href="/images/logo.png"
+          type="image/png"
+        />
+
+        <link
+          rel="apple-touch-icon"
+          href="/images/logo.png"
+        />
+
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

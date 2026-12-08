@@ -2,33 +2,70 @@
 import siteConfig from "@/data/siteConfig";
 
 export default function AnnouncementTicker() {
-  const { announcement } = siteConfig;
+  const announcements = (
+    siteConfig.liveStream?.announcements || []
+  ).filter(
+    (item) =>
+      item.enabled &&
+      (item.title?.trim() || item.description?.trim())
+  );
 
-  if (!announcement.enabled || !announcement.text.trim()) {
+  if (announcements.length === 0) {
     return null;
   }
 
-  const message = (
-    <span className="announcement-message">
-      <span aria-hidden="true" className="mr-3">✦</span>
-      {announcement.text}
-    </span>
-  );
+  const renderAnnouncements = (copy) => (
+    <div className="ticker-content" key={copy}>
+      {announcements.map((item, index) => {
+        const message = (
+          <span className="announcement-message">
+            <span aria-hidden="true" className="mr-3 text-[#e8c77e]">
+              ✦
+            </span>
 
-  return (
-    <div className="announcement-bar" role="status">
-      <div className="announcement-track">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="announcement-copy">
-            {announcement.link ? (
-              <a href={announcement.link} target="_blank" rel="noopener noreferrer">
+            {item.title && (
+              <strong className="mr-2 font-bold text-[#f5d995]">
+                {item.title}
+              </strong>
+            )}
+
+            {item.description && (
+              <span>{item.description}</span>
+            )}
+          </span>
+        );
+
+        return (
+          <span
+            key={item.id || `${copy}-${index}`}
+            className="inline-flex shrink-0 items-center"
+          >
+            {item.link ? (
+              <a
+                href={item.link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {message}
               </a>
             ) : (
               message
             )}
-          </div>
-        ))}
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div
+      className="announcement-ticker"
+      role="region"
+      aria-label="महत्वपूर्ण घोषणाएँ"
+    >
+      <div className="ticker-track">
+        {renderAnnouncements("first")}
+        {/*{renderAnnouncements("second")}*/}
       </div>
     </div>
   );

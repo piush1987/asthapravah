@@ -10,6 +10,7 @@ import SiteFooter from "@/components/layout/SiteFooter";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import AnnouncementTicker from "@/components/layout/AnnouncementTicker";
 import BackToHome from "@/components/layout/BackToHome";
+import PanchangStrip from "@/components/layout/PanchangStrip";
 // ======================================================
 // SECTION 2: THIRD-PARTY INTEGRATIONS
 // ======================================================
@@ -46,6 +47,8 @@ export default function App({ Component, pageProps }) {
       ------------------------------------------------ */}
       <AnnouncementTicker />
       <SiteHeader />
+      {/* GLOBAL PANCHANG STRIP: ALL PAGES */}
+      <PanchangStrip />
       <BackToHome />
       {/* -----------------------------------------------
           SECTION 3.4: CURRENT PAGE CONTENT

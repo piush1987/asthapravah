@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import {
   CalendarDays,
   Clock3,
@@ -23,8 +24,7 @@ function Countdown({ dateTime }) {
     const target = new Date(dateTime).getTime();
 
     if (!Number.isFinite(target)) {
-      setRemaining(0);
-      return;
+      return undefined;
     }
 
     function updateCountdown() {
@@ -116,6 +116,20 @@ export default function LivePage() {
   const youtubeUrl =
     social.youtube || "https://www.youtube.com/";
 
+  const [currentTime, setCurrentTime] = useState(null);
+
+  useEffect(() => {
+    function updateCurrentTime() {
+      setCurrentTime(Date.now());
+    }
+
+    updateCurrentTime();
+
+    const timer = setInterval(updateCurrentTime, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
   const programs = (liveStream.upcomingPrograms || [])
     .filter((item) => {
       const programTime = new Date(item.dateTime).getTime();
@@ -123,7 +137,8 @@ export default function LivePage() {
       return (
         item.enabled !== false &&
         Number.isFinite(programTime) &&
-        programTime > Date.now()
+        currentTime !== null &&
+        programTime > currentTime
       );
     })
     .sort(
@@ -205,11 +220,18 @@ export default function LivePage() {
                     className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm"
                   >
                     {item.poster && (
-                      <img
-                        src={item.poster}
-                        alt={item.title || "कार्यक्रम"}
-                        className="max-h-72 w-full object-cover"
-                      />
+                      <div className="relative max-h-72 overflow-hidden bg-amber-50">
+                        <div className="relative aspect-[16/9]">
+                          <Image
+                            src={item.poster}
+                            alt={item.title || "कार्यक्रम"}
+                            fill
+                            sizes="(max-width: 767px) 100vw, 50vw"
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
+                      </div>
                     )}
 
                     <div className="p-6">
@@ -280,11 +302,16 @@ export default function LivePage() {
                     className="overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm"
                   >
                     {program.poster && (
-                      <img
-                        src={program.poster}
-                        alt={program.title}
-                        className="max-h-80 w-full object-cover"
-                      />
+                      <div className="relative aspect-[16/9] max-h-80 overflow-hidden bg-amber-50">
+                        <Image
+                          src={program.poster}
+                          alt={program.title || "आगामी कार्यक्रम"}
+                          fill
+                          sizes="(max-width: 767px) 100vw, 50vw"
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
                     )}
 
                     <div className="p-6">
@@ -388,11 +415,16 @@ export default function LivePage() {
                       className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm"
                     >
                       {thumbnail && (
-                        <img
-                          src={thumbnail}
-                          alt={recording.title}
-                          className="aspect-video w-full object-cover"
-                        />
+                        <div className="relative aspect-video bg-amber-50">
+                          <Image
+                            src={thumbnail}
+                            alt={recording.title || "पिछले लाइव प्रसारण"}
+                            fill
+                            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
                       )}
 
                       <div className="p-5">

@@ -1,3 +1,4 @@
+
 {
   "name": "asthapravah",
   "version": "0.1.0",
@@ -6,21 +7,31 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test",
+    "test:astronomy": "node --test ./tests/astronomy/*.test.mjs"
   },
   "dependencies": {
+    "@astrologer/ephemera": "^0.5.0",
     "@icons-pack/react-simple-icons": "^13.16.0",
+    "@vercel/blob": "^2.9.0",
+    "astronomy-engine": "^2.1.19",
     "framer-motion": "^14.14.0",
-    "lucide-react": "^1.86.0",
+    "lucide-react": "^1.88.0",
     "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "^4.3.5",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "^4.3.5"
+  },
+  "overrides": {
+    "@vercel/oidc": {
+      "@vercel/cli-config": "0.4.0"
+    }
   }
 }

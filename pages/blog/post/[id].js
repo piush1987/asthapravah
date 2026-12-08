@@ -11,6 +11,7 @@ import {
   LoaderCircle,
   AlertCircle,
 } from "lucide-react";
+import Image from "next/image";
 
 import siteConfig from "@/data/siteConfig";
 
@@ -118,11 +119,7 @@ setStatus("success");
   return (
     <>
       <Head>
-        <title>
-          {post?.title
-            ? `${post.title} | ${siteName}`
-            : `लेख | ${siteName}`}
-        </title>
+       <title>{post?.title ? `${post.title} | ${siteName}` : `लेख | ${siteName}`}</title>
 
         <meta name="description" content={description} />
 
@@ -258,15 +255,14 @@ setStatus("success");
 {post.author?.name && (
   <div className="mt-5 flex items-center gap-3">
     {post.author.image && (
-      <img
+      <Image
         src={post.author.image}
         alt={post.author.name}
+        width={48}
+        height={48}
+        unoptimized
         className="h-12 w-12 rounded-full border-2 border-orange-100 object-cover"
-        width="48"
-        height="48"
-        loading="eager"
-        decoding="async"
-      />
+/>
     )}
 
     <div>
@@ -296,12 +292,15 @@ setStatus("success");
               {/* Main Image */}
               {post.thumbnail && (
                 <div className="mt-7 px-5 sm:px-8 lg:px-12">
-                  <img
+                 <Image
                     src={post.thumbnail}
-                    alt={post.title}
+                    alt={post.title || "Blog article"}
+                    width={1200}
+                    height={675}
+                    unoptimized
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 896px"
                     className="max-h-[560px] w-full rounded-xl bg-gray-50 object-contain"
-                    loading="eager"
-                    decoding="async"
                   />
                 </div>
               )}

@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import Image from "next/image";
 import { Play, Video } from "lucide-react";
 
 function getYouTubeId(value) {
@@ -92,7 +93,9 @@ export default function YouTubeVideoCard({ item, short = false }) {
     <article className="group h-full overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
       <div
         className={`relative w-full overflow-hidden bg-black ${
-          short ? "aspect-[9/16]" : "aspect-video bg-gradient-to-br from-orange-950 via-orange-800 to-amber-500"
+          short
+            ? "aspect-[9/16]"
+            : "aspect-video bg-gradient-to-br from-orange-950 via-orange-800 to-amber-500"
         }`}
       >
         {short && videoId ? (
@@ -116,11 +119,17 @@ export default function YouTubeVideoCard({ item, short = false }) {
         ) : (
           <>
             {thumbnail ? (
-              <img
+              <Image
                 src={thumbnail}
                 alt={title}
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="lazy"
+                fill
+                sizes={
+                  short
+                    ? "(max-width: 639px) 100vw, 33vw"
+                    : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                }
+                unoptimized
+                className="object-cover transition duration-500 group-hover:scale-105"
               />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-white">

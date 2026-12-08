@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Head from "next/head";
 import siteConfig from "@/data/siteConfig";
 import YouTubeVideoCard from "@/components/media/YouTubeVideoCard";
@@ -14,7 +14,7 @@ export default function KathasPage() {
   const [nextPageToken, setNextPageToken] = useState(null);
 
   // First page: Load Kathas
-  async function fetchKathas() {
+  const fetchKathas = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -37,7 +37,7 @@ export default function KathasPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   // Load next page and append videos
   async function loadMoreKathas() {
@@ -80,9 +80,16 @@ export default function KathasPage() {
     }
   }
 
+  // Initial fetch: defer state updates outside the effect body
   useEffect(() => {
-    fetchKathas();
-  }, []);
+    const timerId = setTimeout(() => {
+      fetchKathas();
+    }, 0);
+
+    return () => {
+      clearTimeout(timerId);
+    };
+  }, [fetchKathas]);
 
   return (
     <>

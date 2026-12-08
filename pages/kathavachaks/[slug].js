@@ -1,5 +1,7 @@
+
 import Head from "next/head";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -13,12 +15,15 @@ function ProfileImage({ person }) {
   const image = person.image;
 
   return (
-    <div className="mx-auto mt-8 flex h-40 w-40 items-center justify-center overflow-hidden rounded-full border-4 border-amber-200 bg-gradient-to-br from-amber-100 to-orange-200 shadow-xl sm:h-48 sm:w-48">
+    <div className="relative mx-auto mt-8 flex h-40 w-40 items-center justify-center overflow-hidden rounded-full border-4 border-amber-200 bg-gradient-to-br from-amber-100 to-orange-200 shadow-xl sm:h-48 sm:w-48">
       {image ? (
-        <img
+        <Image
           src={image}
           alt={person.name || "कथावाचक"}
-          className="h-full w-full object-cover"
+          fill
+          sizes="(max-width: 639px) 160px, 192px"
+          unoptimized
+          className="object-cover"
           onError={(event) => {
             event.currentTarget.style.display = "none";
             event.currentTarget.nextElementSibling.style.display = "flex";
@@ -27,7 +32,7 @@ function ProfileImage({ person }) {
       ) : null}
 
       <span
-        className="h-full w-full items-center justify-center font-[var(--font-heading)] text-6xl text-orange-800"
+        className="absolute inset-0 h-full w-full items-center justify-center font-[var(--font-heading)] text-6xl text-orange-800"
         style={{ display: image ? "none" : "flex" }}
       >
         ॐ

@@ -6,6 +6,9 @@ import Link from "next/link";
 import Head from "next/head";
 import { motion } from "framer-motion";
 import { SiYoutube } from "@icons-pack/react-simple-icons";
+import PopularBooksSection from "@/components/library/PopularBooksSection";
+import Image from "next/image";
+
 
 import {
   ArrowRight,
@@ -24,6 +27,8 @@ import {
 } from "lucide-react";
 
 import siteConfig from "@/data/siteConfig";
+
+const youtubeConfig = siteConfig.youtube || {};
 
 // ======================================================
 // SECTION 1: COMMON ANIMATION
@@ -150,19 +155,20 @@ function BlogCard({ post }) {
       href={`/blog/post/${encodeURIComponent(post.id)}`}
       className="group overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl"
     >
-      <div className="flex aspect-video items-center justify-center overflow-hidden bg-gradient-to-br from-orange-950 to-amber-500">
-        {post.thumbnail || post.image ? (
-          <img
-            src={post.thumbnail || post.image}
-            alt={post.title || "धार्मिक लेख"}
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-        ) : (
-          <BookOpen size={45} className="text-amber-100" />
-        )}
-      </div>
-
+      <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-gradient-to-br from-orange-950 to-amber-500">
+  {post.thumbnail || post.image ? (
+    <Image
+      src={post.thumbnail || post.image}
+      alt={post.title || "धार्मिक लेख"}
+      fill
+      sizes="(max-width: 767px) 100vw, 33vw"
+      unoptimized
+      className="object-cover transition duration-500 group-hover:scale-105"
+    />
+  ) : (
+    <BookOpen size={45} className="text-amber-100" />
+  )}
+  </div>  
       <div className="p-6">
         <p className="text-xs font-bold text-orange-700">{category}</p>
 
@@ -188,11 +194,12 @@ function BlogCard({ post }) {
   );
 }
 
+
 // ======================================================
 // SECTION 8: MAIN HOMEPAGE
 // ======================================================
 
-export default function Home() {
+export default function Home({ indiaToday, panchangData, englishDate, }) {
   const home = siteConfig.homepage || {};
   const hero = home.hero || {};
   const modules = siteConfig.modules || {};
@@ -200,8 +207,6 @@ export default function Home() {
   const contact = siteConfig.contact || {};
   const app = siteConfig.app || {};
   const liveStream = siteConfig.liveStream || {};
-
-  const youtubeConfig = siteConfig.youtube || {};
 
   const [videos, setVideos] = useState([]);
   const [shorts, setShorts] = useState([]);
@@ -213,22 +218,40 @@ export default function Home() {
   const [shortsError, setShortsError] = useState(false);
 
   const speakers = (home.speakers || [])
-  .filter(
-    (person) =>
-      person.enabled === true &&
-      person.showOnHomepage === true &&
-      Boolean(person.slug || person.id)
-  )
-  .sort((a, b) => {
-    const orderA = Number(a.displayOrder);
-    const orderB = Number(b.displayOrder);
+    .filter(
+      (person) =>
+        person.enabled === true &&
+        person.showOnHomepage === true &&
+        Boolean(person.slug || person.id)
+    )
+    .sort((a, b) => {
+      const orderA = Number(a.displayOrder);
+      const orderB = Number(b.displayOrder);
 
-    return (
-      (Number.isFinite(orderA) ? orderA : 999999) -
-      (Number.isFinite(orderB) ? orderB : 999999)
-    );
-  });
-  const schedule = home.schedule || [];
+      return (
+        (Number.isFinite(orderA) ? orderA : 999999) -
+        (Number.isFinite(orderB) ? orderB : 999999)
+      );
+    });
+
+  const scheduleConfig = siteConfig.schedule || {};
+
+  const schedule = (scheduleConfig.items || [])
+    .filter(
+      (event) =>
+        event.enabled === true &&
+        event.status === "published" &&
+        event.showOnHomepage === true &&
+        Boolean(event.slug) &&
+        (!event.endDate || event.endDate >= indiaToday)
+    )
+    .sort(
+      (a, b) =>
+        (Number(a.homepageDisplayOrder) || 999999) -
+        (Number(b.homepageDisplayOrder) || 999999)
+    )
+    .slice(0, Number(scheduleConfig.homepage?.limit) || 3);
+
   const products = home.products || [];
 
   const [blogPosts, setBlogPosts] = useState([]);
@@ -253,9 +276,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!modules.showBlog) {
-      setBlogLoading(false);
-      return;
-    }
+    return undefined;
+}
 
     let active = true;
 
@@ -361,9 +383,6 @@ export default function Home() {
         setKathasLoading,
         setKathasError
       );
-    } else {
-      setVideos([]);
-      setKathasLoading(false);
     }
 
     if (modules.showShorts) {
@@ -373,9 +392,6 @@ export default function Home() {
         setShortsLoading,
         setShortsError
       );
-    } else {
-      setShorts([]);
-      setShortsLoading(false);
     }
 
     return () => {
@@ -384,22 +400,14 @@ export default function Home() {
   }, [
     modules.showKathaVideos,
     modules.showShorts,
-    youtubeConfig.enabled,
-    youtubeConfig.kathas?.enabled,
-    youtubeConfig.kathas?.playlistId,
-    youtubeConfig.kathas?.channelId,
-    youtubeConfig.kathas?.channelUrl,
-    youtubeConfig.shorts?.enabled,
-    youtubeConfig.shorts?.playlistId,
-    youtubeConfig.shorts?.channelId,
-    youtubeConfig.shorts?.channelUrl,
+    
   ]);
 
   // ====================================================
   // SECTION 8.3: PAGE SEO
   // ====================================================
 
-  const siteName = siteConfig.site?.name || "AsthaPravah";
+  const siteName = siteConfig.site?.name || "AasthaPravah";
   const pageTitle = `${siteName} | भक्ति, कथा एवं सत्संग`;
 
   // ====================================================
@@ -424,8 +432,9 @@ export default function Home() {
         />
       </Head>
 
-      <main className="overflow-hidden bg-[#FFFDF9] text-stone-800">
-        {/* ==================================================
+     <main className="ap-homepage overflow-hidden bg-[#FFFDF9] text-stone-800">
+
+       {/* ==================================================
             SECTION 10: GRAND TEMPLE HERO
         ================================================== */}
 
@@ -507,7 +516,7 @@ export default function Home() {
                     ॐ
                   </p>
 
-                  <h2 className="mt-5 font-[var(--font-heading)] text-3xl text-white">
+                  <h2 className="mt-5 font-[var(--font-heading)] text-3xl !text-white opacity-100">
                     सर्वे भवन्तु सुखिनः
                   </h2>
 
@@ -588,13 +597,18 @@ export default function Home() {
                         key={item.id || item.title}
                         className="mt-6 overflow-hidden rounded-2xl border border-amber-100 bg-[#FFFDF9]"
                       >
-                        {item.poster && (
-                          <img
-                            src={item.poster}
-                            alt={item.title || "Live Announcement"}
-                            className="max-h-48 w-full object-cover"
-                          />
-                        )}
+                          {item.poster && (
+                            <div className="relative max-h-48 overflow-hidden">
+                              <Image
+                                src={item.poster}
+                                alt={item.title || "Live Announcement"}
+                                width={1200}
+                                height={600}
+                                unoptimized
+                                className="max-h-48 w-full object-cover"
+                              />
+                            </div>
+                          )}
 
                         <div className="p-5">
                           <h4 className="font-bold text-stone-900">
@@ -670,12 +684,15 @@ export default function Home() {
                           className="group overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
                         >
                           {program.poster ? (
-                            <img
-                              src={program.poster}
-                              alt={program.title || "Upcoming Program"}
-                              className="max-h-72 w-full object-cover transition duration-500 group-hover:scale-[1.02]"
-                            />
-                          ) : (
+                              <Image
+                                src={program.poster}
+                                alt={program.title || "Upcoming Program"}
+                                width={1200}
+                                height={675}
+                                unoptimized
+                                className="max-h-72 w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                              />
+                            ) : (
                             <div className="flex aspect-[16/7] items-center justify-center bg-gradient-to-br from-orange-100 to-amber-50">
                               <CalendarDays
                                 size={48}
@@ -885,22 +902,27 @@ export default function Home() {
             viewport={{ once: true }}
             className="h-full rounded-3xl border border-amber-100 bg-white p-7 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
           >
-            <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
+           <div className="relative mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-amber-100 bg-gradient-to-br from-orange-100 to-amber-300">
               {person.image ? (
-                <img
+                <Image
                   src={person.image}
                   alt={person.name || "कथावाचक"}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
+                  fill
+                  sizes="144px"
+                  unoptimized
+                  className="object-cover"
                   onError={(event) => {
                     event.currentTarget.style.display = "none";
-                    event.currentTarget.nextElementSibling.style.display =
-                      "flex";
+                    const fallback = event.currentTarget.parentElement?.querySelector(
+                      "[data-image-fallback]"
+                    );
+                    if (fallback) fallback.style.display = "flex";
                   }}
                 />
               ) : null}
 
               <span
+                data-image-fallback
                 className="h-full w-full items-center justify-center font-[var(--font-heading)] text-5xl text-orange-800"
                 style={{ display: person.image ? "none" : "flex" }}
               >
@@ -946,120 +968,156 @@ export default function Home() {
           </section>
         )}
 
+    <PopularBooksSection />
+
         {/* ==================================================
             SECTION 15: EVENT SCHEDULE
         ================================================== */}
 
-        {modules.showSchedule && (
-          <section id="schedule" className="scroll-mt-28 bg-[#FFF8ED] px-5 py-20">
-            <div className="mx-auto max-w-7xl">
-              <SectionHeading
-                eyebrow="आगामी आयोजन"
-                title="कथा एवं कार्यक्रम कैलेंडर"
-                description="आगामी कथा, सत्संग, भजन संध्या और विशेष धार्मिक आयोजनों की जानकारी।"
-              />
-
-              {schedule.length > 0 ? (
-                <div className="mx-auto max-w-4xl space-y-5">
-                  {schedule.slice(0, 3).map((event, index) => (
-                    <motion.div
-                      key={event.id || index}
-                      variants={fadeUp}
-                      initial="hidden"
-                      whileInView="visible"
-                      viewport={{ once: true }}
-                      className="grid gap-5 rounded-3xl border border-amber-100 bg-white p-6 shadow-sm sm:grid-cols-[100px_1fr_auto] sm:items-center"
-                    >
-                      <div className="flex h-20 w-20 flex-col items-center justify-center rounded-2xl bg-orange-700 text-white">
-                        <span className="text-2xl font-black">
-                          {event.day || "--"}
-                        </span>
-                        <span className="text-xs font-bold">
-                          {event.month || "तिथि"}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="text-lg font-bold text-stone-900">
-                          {event.title}
-                        </h3>
-
-                        <div className="mt-3 flex flex-wrap gap-4 text-sm text-stone-600">
-                          <span className="flex items-center gap-2">
-                            <CalendarDays size={15} />
-                            {event.date || "तिथि शीघ्र"}
-                          </span>
-
-                          <span className="flex items-center gap-2">
-                            <Clock3 size={15} />
-                            {event.time || "समय शीघ्र"}
-                          </span>
-
-                          {event.location && (
-                            <span className="flex items-center gap-2">
-                              <MapPin size={15} />
-                              {event.location}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {event.url && (
-                        <a
-                          href={event.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-bold text-orange-700"
-                        >
-                          विवरण <ArrowUpRight size={16} />
-                        </a>
-                      )}
-                    </motion.div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={CalendarDays}
-                  title="आगामी कार्यक्रमों की घोषणा शीघ्र होगी"
-                  description="कार्यक्रम की तिथि, समय और स्थान उपलब्ध होने पर यहाँ प्रदर्शित होंगे।"
+        {modules.showSchedule &&
+          scheduleConfig.enabled === true &&
+          scheduleConfig.homepage?.enabled === true && (
+            <section
+              id="schedule"
+              className="scroll-mt-28 px-5 py-20"
+            >
+              <div className="mx-auto max-w-7xl">
+                <SectionHeading
+                  eyebrow="आगामी आयोजन"
+                  title="कथा एवं कार्यक्रम कैलेंडर"
+                  description="आगामी कथा, सत्संग, भजन संध्या और विशेष धार्मिक आयोजनों की जानकारी।"
                 />
-              )}
 
-              {modules.showBookingForm && (
-                <div className="mx-auto mt-10 flex max-w-4xl flex-col items-center justify-between gap-5 rounded-3xl bg-gradient-to-r from-orange-950 to-amber-700 p-8 text-center text-white sm:flex-row sm:text-left">
-                  <div>
-                    <h3 className="text-xl font-bold">
-                      कथा या धार्मिक आयोजन करवाना चाहते हैं?
-                    </h3>
-                    <p className="mt-2 text-sm text-white/70">
-                      आयोजन एवं बुकिंग संबंधी जानकारी के लिए संपर्क करें।
-                    </p>
+                {schedule.length > 0 ? (
+                  <div className="mx-auto max-w-4xl space-y-5">
+                    {schedule.map((event) => (
+                      <motion.div
+                        key={event.id}
+                        variants={fadeUp}
+                        initial="hidden"
+                        whileInView="visible"
+                        viewport={{ once: true }}
+                        className="grid gap-5 rounded-3xl border border-amber-100 bg-white p-6 shadow-sm sm:grid-cols-[100px_1fr_auto] sm:items-center"
+                      >
+                        <div className="flex h-20 w-20 flex-col items-center justify-center rounded-2xl bg-orange-700 text-white">
+                          <span className="text-2xl font-black">
+                            {new Date(
+                              `${event.startDate}T12:00:00+05:30`
+                            ).toLocaleDateString("hi-IN", {
+                              day: "2-digit",
+                              timeZone: "Asia/Kolkata",
+                            })}
+                          </span>
+
+                          <span className="text-xs font-bold">
+                            {new Date(
+                              `${event.startDate}T12:00:00+05:30`
+                            ).toLocaleDateString("hi-IN", {
+                              month: "short",
+                              timeZone: "Asia/Kolkata",
+                            })}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-lg font-bold text-stone-900">
+                            {event.title}
+                          </h3>
+
+                          <div className="mt-3 flex flex-wrap gap-4 text-sm text-stone-600">
+                            <span className="flex items-center gap-2">
+                              <CalendarDays size={15} />
+
+                              {new Date(
+                                `${event.startDate}T12:00:00+05:30`
+                              ).toLocaleDateString("hi-IN", {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                                timeZone: "Asia/Kolkata",
+                              })}
+
+                              {event.endDate &&
+                                event.endDate !== event.startDate &&
+                                ` से ${new Date(
+                                  `${event.endDate}T12:00:00+05:30`
+                                ).toLocaleDateString("hi-IN", {
+                                  day: "numeric",
+                                  month: "long",
+                                  year: "numeric",
+                                  timeZone: "Asia/Kolkata",
+                                })}`}
+                            </span>
+
+                            <span className="flex items-center gap-2">
+                              <Clock3 size={15} />
+                              {event.startTime || "समय शीघ्र"}
+                              {event.endTime && ` - ${event.endTime}`}
+                            </span>
+
+                            {event.location && (
+                              <span className="flex items-center gap-2">
+                                <MapPin size={15} />
+                                {event.location}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <Link
+                          href={`/schedule/${event.slug}`}
+                          className="inline-flex items-center gap-2 font-bold text-orange-700 hover:text-orange-900"
+                        >
+                          विवरण देखें
+                          <ArrowUpRight size={16} />
+                        </Link>
+                      </motion.div>
+                    ))}
                   </div>
+                ) : (
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="आगामी कार्यक्रमों की घोषणा शीघ्र होगी"
+                    description="कार्यक्रम की तिथि, समय और स्थान उपलब्ध होने पर यहाँ प्रदर्शित होंगे।"
+                  />
+                )}
 
-                  <a
-                    href={whatsappUrl}
-                    target={whatsappNumber ? "_blank" : undefined}
-                    rel={whatsappNumber ? "noopener noreferrer" : undefined}
-                    className="shrink-0 rounded-full bg-amber-300 px-6 py-3 font-bold text-orange-950"
-                  >
-                    संपर्क करें
-                  </a>
-                </div>
-              )}
+                {modules.showBookingForm && (
+                  <div className="mx-auto mt-10 flex max-w-4xl flex-col items-center justify-between gap-5 rounded-3xl bg-gradient-to-r from-orange-950 to-amber-700 p-8 text-center text-white sm:flex-row sm:text-left">
+                    <div>
+                      <h3 className="text-xl font-bold">
+                        कथा या धार्मिक आयोजन करवाना चाहते हैं?
+                      </h3>
+                      <p className="mt-2 text-sm text-white/70">
+                        आयोजन एवं बुकिंग संबंधी जानकारी के लिए संपर्क करें।
+                      </p>
+                    </div>
 
-              <SectionPageButton href="/schedule">
-                सभी आगामी कार्यक्रम देखें
-              </SectionPageButton>
-            </div>
-          </section>
-        )}
+                    <a
+                      href={whatsappUrl}
+                      target={whatsappNumber ? "_blank" : undefined}
+                      rel={whatsappNumber ? "noopener noreferrer" : undefined}
+                      className="shrink-0 rounded-full bg-amber-300 px-6 py-3 font-bold text-orange-950"
+                    >
+                      संपर्क करें
+                    </a>
+                  </div>
+                )}
+
+                <SectionPageButton href="/schedule">
+                  सभी आगामी कार्यक्रम देखें
+                </SectionPageButton>
+              </div>
+            </section>
+          )}
+
 
         {/* ==================================================
             SECTION 16: BLOG
         ================================================== */}
 
         {modules.showBlog && (
-          <section id="blog" className="scroll-mt-28 px-5 py-20">
+          <section id="blog" className="scroll-mt-28 bg-[#FFF8ED] px-5 py-20">
             <div className="mx-auto max-w-7xl">
               <SectionHeading
                 eyebrow="ज्ञान और विचार"
@@ -1109,12 +1167,12 @@ export default function Home() {
           </section>
         )}
 
-        {/* ==================================================
+      {/* ==================================================
             SECTION 17: DEVOTIONAL STORE
         ================================================== */}
 
         {modules.showStore && (
-          <section id="store" className="scroll-mt-28 bg-[#FFF8ED] px-5 py-20">
+          <section id="store" className="scroll-mt-28 px-5 py-20">
             <div className="mx-auto max-w-7xl">
               <SectionHeading
                 eyebrow="भक्ति सामग्री"
@@ -1133,13 +1191,15 @@ export default function Home() {
                       viewport={{ once: true }}
                       className="overflow-hidden rounded-3xl border border-amber-100 bg-white shadow-sm"
                     >
-                      <div className="flex aspect-square items-center justify-center overflow-hidden bg-gradient-to-br from-amber-100 to-orange-200">
+                     <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-gradient-to-br from-amber-100 to-orange-200">
                         {product.image ? (
-                          <img
+                          <Image
                             src={product.image}
                             alt={product.name || "भक्ति सामग्री"}
-                            className="h-full w-full object-cover"
-                            loading="lazy"
+                            fill
+                            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw"
+                            unoptimized
+                            className="object-cover"
                           />
                         ) : (
                           <ShoppingBag size={45} className="text-orange-800" />
@@ -1184,7 +1244,7 @@ export default function Home() {
           </section>
         )}
 
-        {/* ==================================================
+           {/* ==================================================
             SECTION 18: ADVERTISEMENT AND SPONSORSHIP
         ================================================== */}
 
@@ -1435,7 +1495,23 @@ export default function Home() {
             <p>आस्था, भक्ति और सनातन संस्कृति का डिजिटल मंच</p>
           </div>
         </section>
+        
       </main>
     </>
   );
+}
+
+export async function getServerSideProps() {
+  const indiaToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  return {
+    props: {
+      indiaToday,
+    },
+  };
 }

@@ -1,46 +1,61 @@
 
-/* ======================================================
-   ASTHAPRAVAH - GLOBAL STYLESHEET
-   Main Design System | सभी Pages के लिए Global Styling
-   ====================================================== */
-
-
-/* ======================================================
-   SECTION 1: TAILWIND CSS IMPORT
-   ====================================================== */
-
 @import "tailwindcss";
 
-
-/* ======================================================
-   SECTION 2: ROOT DESIGN VARIABLES
-   Website Colors, Fonts और Common Design Settings
-   ====================================================== */
+/* =========================================================
+   ASTHAPRAVAH — ROYAL INDIAN HERITAGE DESIGN SYSTEM
+   Tailwind CSS v4
+========================================================= */
 
 :root {
-  --background: #FFFDF9;
+  color-scheme: light;
+
+  /* Heritage palette */
+  --background: #fffdf8;
   --foreground: #292524;
 
-  --primary: #EA580C;
-  --secondary: #D97706;
+  --primary: #8b2f25;
+  --primary-dark: #641e22;
+  --primary-light: #f7eae4;
 
-  --muted: #78716C;
-  --border: #E7C99A;
-  --white: #FFFFFF;
+  --secondary: #b28a45;
+  --secondary-dark: #8e6a30;
+  --secondary-light: #f5eddd;
 
-  --font-heading: "Yatra One", serif;
+  --muted: #78716c;
+  --muted-light: #a8a29e;
+
+  --border: #e6d5b5;
+  --border-light: #eee5d5;
+
+  --surface: #ffffff;
+  --surface-soft: #faf5eb;
+  --surface-warm: #f5eddf;
+
+  --success: #28734a;
+  --danger: #b42318;
+
+  /* Typography */
+  --font-heading: "Yatra One", "Noto Sans Devanagari", serif;
   --font-body: "Noto Sans Devanagari", sans-serif;
 
-  --radius-card: 16px;
-  --shadow-card: 0 4px 20px rgba(120, 53, 15, 0.08);
+  /* Layout */
+  --container-width: 1280px;
+  --header-height: 90px;
+
+  /* Shape and elevation */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+
+  --shadow-soft: 0 4px 18px rgba(71, 45, 25, 0.06);
+  --shadow-card: 0 10px 30px rgba(71, 45, 25, 0.09);
+  --shadow-elevated: 0 18px 45px rgba(71, 45, 25, 0.13);
+
+  --transition-default: 220ms ease;
 }
 
-
-/* ======================================================
-   SECTION 3: TAILWIND THEME CONFIGURATION
-   CSS Variables को Tailwind Theme से जोड़ना
-   ====================================================== */
-
+/* Tailwind v4 theme mapping */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -51,50 +66,49 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
 
-  --font-sans: var(--font-body);
   --font-heading: var(--font-heading);
+  --font-sans: var(--font-body);
 }
 
+/* =========================================================
+   RESET AND BASE
+========================================================= */
 
-/* ======================================================
-   SECTION 4: UNIVERSAL RESET
-   सभी HTML Elements के लिए Common Settings
-   ====================================================== */
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-
-/* ======================================================
-   SECTION 5: HTML AND BODY
-   Website की Default Background और Typography
-   ====================================================== */
-
 html {
   scroll-behavior: smooth;
-  min-height: 100%;
+  scroll-padding-top: 110px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-
   background: var(--background);
   color: var(--foreground);
-
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.7;
-
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
+body,
+button,
+input,
+textarea,
+select {
+  font-family: var(--font-body);
+}
 
-/* ======================================================
-   SECTION 6: HEADINGS
-   सभी Heading Elements के लिए Heading Font
-   ====================================================== */
+body {
+  overflow-x: hidden;
+}
 
 h1,
 h2,
@@ -102,26 +116,22 @@ h3,
 h4,
 h5,
 h6 {
+  margin-top: 0;
+  color: inherit;
   font-family: var(--font-heading);
-  line-height: 1.4;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 
-
-/* ======================================================
-   SECTION 7: LINKS
-   सभी Anchor Links की Default Styling
-   ====================================================== */
+p {
+  margin-top: 0;
+}
 
 a {
   color: inherit;
   text-decoration: none;
 }
-
-
-/* ======================================================
-   SECTION 8: FORM ELEMENTS
-   Input, Button, Textarea और Select की Font Settings
-   ====================================================== */
 
 button,
 input,
@@ -134,102 +144,242 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
 
-/* ======================================================
-   SECTION 9: IMAGES
-   Images को Responsive रखना
-   ====================================================== */
+img,
+video,
+svg {
+  max-width: 100%;
+}
 
 img {
-  max-width: 100%;
   height: auto;
 }
 
-
-/* ======================================================
-   SECTION 10: SELECTION AND ACCESSIBILITY
-   Text Selection और Keyboard Focus Styling
-   ====================================================== */
-
 ::selection {
+  color: #fff;
   background: var(--primary);
-  color: var(--white);
 }
 
+/* Accessible keyboard focus */
 :focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 3px solid rgba(178, 138, 69, 0.65);
   outline-offset: 3px;
 }
 
-
-/* ======================================================
-   SECTION 11: MAIN CONTAINER
-   Website Content की Maximum Width और Spacing
-   ====================================================== */
+/* =========================================================
+   COMMON LAYOUT
+========================================================= */
 
 .container {
   width: 100%;
-  max-width: 1280px;
-
-  margin-inline: auto;
-  padding-inline: 20px;
+  max-width: var(--container-width);
+  margin-right: auto;
+  margin-left: auto;
+  padding-right: 20px;
+  padding-left: 20px;
 }
 
-/* Mobile Container Spacing */
-
-@media (max-width: 640px) {
-  .container {
-    padding-inline: 16px;
-  }
+.ap-section {
+  position: relative;
+  padding-top: 76px;
+  padding-bottom: 76px;
 }
 
-
-/* ======================================================
-   SECTION 12: ANNOUNCEMENT TICKER
-   चलने वाली सूचना पट्टी की Styling
-   ====================================================== */
-
-.announcement-bar {
-  width: 100%;
-  overflow: hidden;
-
-  background: var(--primary);
-  color: var(--white);
-
-  padding-block: 9px;
+.ap-section-soft {
+  background: var(--surface-soft);
 }
 
-.announcement-track {
-  display: flex;
-  width: max-content;
-
-  animation: announcement-scroll 28s linear infinite;
+.ap-section-ivory {
+  background: var(--background);
 }
 
-/* Hover करने पर Ticker रोकना */
-
-.announcement-bar:hover .announcement-track {
-  animation-play-state: paused;
+.ap-section-maroon {
+  color: #fffaf0;
+  background: var(--primary-dark);
 }
 
-.announcement-copy {
-  flex-shrink: 0;
-
-  padding-inline: 30px;
-
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
+.ap-section-maroon h1,
+.ap-section-maroon h2,
+.ap-section-maroon h3 {
+  color: #fff4df;
 }
 
-.announcement-message {
+.ap-section-heading {
+  max-width: 760px;
+  margin: 0 auto 42px;
+  text-align: center;
+}
+
+.ap-section-eyebrow {
   display: inline-flex;
   align-items: center;
+  gap: 9px;
+  margin-bottom: 16px;
+  padding: 7px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--secondary-light);
+  color: var(--primary-dark);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 
-/* Ticker Animation */
+.ap-section-title {
+  margin-bottom: 14px;
+  color: var(--primary-dark);
+  font-size: clamp(28px, 4vw, 44px);
+}
 
-@keyframes announcement-scroll {
+.ap-section-description {
+  max-width: 680px;
+  margin-right: auto;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+/* =========================================================
+   HERITAGE DECORATIVE ELEMENTS
+========================================================= */
+
+.ap-heritage-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: min(280px, 75%);
+  margin: 24px auto;
+  color: var(--secondary);
+}
+
+.ap-heritage-divider::before,
+.ap-heritage-divider::after {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--secondary),
+    transparent
+  );
+  content: "";
+}
+
+.ap-gold-border {
+  border: 1px solid var(--border);
+}
+
+.ap-heritage-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  transition:
+    transform var(--transition-default),
+    box-shadow var(--transition-default),
+    border-color var(--transition-default);
+}
+
+.ap-heritage-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--secondary);
+  box-shadow: var(--shadow-card);
+}
+
+.ap-ornamental-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(178, 138, 69, 0.4);
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(
+      circle at 10% 10%,
+      rgba(178, 138, 69, 0.12),
+      transparent 35%
+    ),
+    var(--surface-soft);
+}
+
+/* Existing decorative mandala utility */
+.mandala-pattern {
+  background-image:
+    radial-gradient(
+      circle at center,
+      transparent 0,
+      transparent 36px,
+      rgba(178, 138, 69, 0.12) 37px,
+      transparent 39px
+    ),
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(178, 138, 69, 0.07) 0deg 2deg,
+      transparent 2deg 15deg
+    );
+  background-position: center;
+  background-size: 110px 110px;
+}
+
+/* =========================================================
+   COMMON BUTTONS
+========================================================= */
+
+.ap-button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 11px 24px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  transition:
+    background var(--transition-default),
+    border-color var(--transition-default),
+    transform var(--transition-default),
+    box-shadow var(--transition-default);
+}
+
+.ap-button-primary:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
+  box-shadow: var(--shadow-soft);
+}
+
+.ap-button-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 23px;
+  border: 1px solid var(--secondary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary-dark);
+  font-weight: 700;
+  transition: var(--transition-default);
+}
+
+.ap-button-outline:hover {
+  background: var(--secondary-light);
+}
+
+/* =========================================================
+   ANNOUNCEMENT TICKER
+   Retains common ticker animation hooks.
+========================================================= */
+
+@keyframes ap-ticker-scroll {
   from {
     transform: translateX(0);
   }
@@ -239,144 +389,222 @@ img {
   }
 }
 
-/* Reduced Motion Accessibility */
+.ticker-track {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  animation: ap-ticker-scroll 35s linear infinite;
+  will-change: transform;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+.ticker-content {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 28px;
+  white-space: nowrap;
+}
+
+.announcement-ticker {
+  overflow: hidden;
+  border-bottom: 1px solid rgba(178, 138, 69, 0.35);
+  background: var(--primary-dark);
+  color: #fff7e8;
+}
+
+.announcement-ticker a {
+  color: inherit;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .announcement-track {
+  .ticker-track {
     animation: none;
+    transform: none;
   }
 }
 
+/* =========================================================
+   GOOGLE TRANSLATE
+   Preserve the original Google Translate widget visibility
+   and prevent Google branding from disturbing the layout.
+========================================================= */
 
-/* ======================================================
-   SECTION 13: GOOGLE TRANSLATE
-   Header में Language Selector की Basic Styling
-   ====================================================== */
-
-.google-translate-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-
-  width: auto;
-  min-width: 0;
-
-  padding: 0;
-  margin: 0;
-
-  background: transparent;
-  border: none;
+.goog-te-banner-frame,
+.goog-te-balloon-frame {
+  display: none !important;
 }
 
-#google_translate_element {
-  display: block;
-  width: auto;
-  min-width: 0;
+body {
+  top: 0 !important;
 }
 
-#google_translate_element .goog-te-gadget {
-  font-family: Arial, sans-serif;
-  font-size: 12px;
+.goog-te-gadget {
+  color: var(--muted) !important;
+  font-family: var(--font-body) !important;
+  font-size: 12px !important;
 }
 
-#google_translate_element .goog-te-combo {
-  display: block;
+.goog-te-gadget span {
+  display: none !important;
+}
 
-  width: 145px;
-  max-width: 100%;
-  height: 36px;
-
-  margin: 0;
-  padding: 5px 8px;
-
+.goog-te-gadget .goog-te-combo {
+  max-width: 150px;
+  min-height: 34px;
+  margin: 0 !important;
+  padding: 5px 25px 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
-
-  background: var(--white);
+  border-radius: 999px;
+  outline: none;
+  background: var(--surface);
   color: var(--foreground);
-
-  font-family: Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 12px;
-
-  cursor: pointer;
 }
 
-/* Mobile Language Selector */
+.goog-te-gadget .goog-te-combo:focus {
+  border-color: var(--secondary);
+}
 
-@media (max-width: 640px) {
-  #google_translate_element .goog-te-combo {
-    width: 115px;
-    height: 34px;
+.goog-logo-link {
+  display: none !important;
+}
+
+#goog-gt-tt,
+.goog-te-balloon-frame {
+  display: none !important;
+}
+
+.goog-text-highlight {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* =========================================================
+   FORM ELEMENTS
+========================================================= */
+
+input,
+textarea,
+select {
+  max-width: 100%;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-light);
+  opacity: 1;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--secondary);
+  outline: none;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary);
+}
+
+/* =========================================================
+   SCROLLBAR
+========================================================= */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c7a66d #f7f1e6;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #f7f1e6;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid #f7f1e6;
+  border-radius: 999px;
+  background: #c7a66d;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--secondary-dark);
+}
+
+/* =========================================================
+   MOBILE BOTTOM NAVIGATION
+========================================================= */
+
+:root {
+  --mobile-nav-space: 76px;
+}
+
+@media (max-width: 767px) {
+  body {
+    padding-bottom: var(--mobile-nav-space);
+  }
+
+  html {
+    scroll-padding-top: 90px;
+  }
+
+  .ap-section {
+    padding-top: 52px;
+    padding-bottom: 52px;
+  }
+
+  .container {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .ap-section-heading {
+    margin-bottom: 30px;
+  }
+
+  .goog-te-gadget .goog-te-combo {
+    max-width: 115px;
+    min-height: 32px;
     font-size: 11px;
   }
 }
 
+/* =========================================================
+   TABLET
+========================================================= */
 
-/* ======================================================
-   SECTION 14: MANDALA BACKGROUND PATTERN
-   Decorative Hindu Spiritual Background Design
-   ====================================================== */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .container {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
 
-.mandala-pattern {
-  background-color: var(--background);
-
-  background-image:
-    radial-gradient(
-      circle at center,
-      transparent 0 22px,
-      rgba(217, 119, 6, 0.12) 23px 24px,
-      transparent 25px 42px,
-      rgba(234, 88, 12, 0.08) 43px 44px,
-      transparent 45px 65px
-    ),
-    repeating-conic-gradient(
-      from 0deg,
-      rgba(217, 119, 6, 0.07) 0deg 1deg,
-      transparent 1deg 15deg
-    );
-
-  background-size: 240px 240px;
-}
-
-
-/* ======================================================
-   SECTION 15: MOBILE BOTTOM NAVIGATION SPACE
-   Fixed Bottom Navigation के लिए Body में जगह
-   ====================================================== */
-
-@media (max-width: 1023px) {
-  body {
-    padding-bottom: 68px;
+  .ap-section {
+    padding-top: 64px;
+    padding-bottom: 64px;
   }
 }
 
-@media (min-width: 1024px) {
-  body {
-    padding-bottom: 0;
+/* =========================================================
+   MOTION ACCESSIBILITY
+========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
-
-/* GOOGLE TRANSLATE - POWERED BY INLINE */
-
-#google_translate_element .goog-te-gadget {
-  display: inline-flex !important;
-  align-items: center !important;
-  flex-direction: row !important;
-  gap: 5px !important;
-  white-space: nowrap !important;
-  font-size: 11px !important;
-}
-
-#google_translate_element .goog-te-combo {
-  flex-shrink: 0 !important;
-}
-
-#google_translate_element .goog-logo-link {
-  display: inline-flex !important;
-  align-items: center !important;
-  margin: 0 !important;
-  white-space: nowrap !important;
-}
-/* ======================================================
-   END OF ASTHAPRAVAH GLOBAL STYLESHEET
-   ====================================================== */
