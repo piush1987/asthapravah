@@ -168,7 +168,7 @@ function BlogCard({ post }) {
   ) : (
     <BookOpen size={45} className="text-amber-100" />
   )}
-  </div>  
+  </div>
       <div className="p-6">
         <p className="text-xs font-bold text-orange-700">{category}</p>
 
@@ -399,8 +399,7 @@ export default function Home({ indiaToday, panchangData, englishDate, }) {
     };
   }, [
     modules.showKathaVideos,
-    modules.showShorts,
-    
+    modules.showShorts,    
   ]);
 
   // ====================================================
@@ -1494,13 +1493,11 @@ export default function Home({ indiaToday, panchangData, englishDate, }) {
             <p>॥ जय श्रीराम ॥ जय हनुमान ॥ हरि ॐ ॥</p>
             <p>आस्था, भक्ति और सनातन संस्कृति का डिजिटल मंच</p>
           </div>
-        </section>
-        
+        </section>        
       </main>
     </>
   );
 }
-
 export async function getServerSideProps() {
   const indiaToday = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",

@@ -157,7 +157,6 @@ const siteConfig = {
         poster: "/images/live/banners/satsang.jpg",
         link: ""
       }
-      
     ],
 
     previousRecordings: [
