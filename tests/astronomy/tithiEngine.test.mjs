@@ -1,12 +1,24 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as Astronomy from "astronomy-engine";
 
 import {
   getTithiAt,
   getTithiDetails,
 } from "../../lib/astronomy/tithiEngine.js";
+
+import {
+  getSunMoonPosition,
+  normalizeDegrees,
+} from "../../lib/astronomy/sunMoonPosition.js";
+
+async function getExpectedElongation(date) {
+  const positions = await getSunMoonPosition(date);
+
+  return normalizeDegrees(
+    positions.angularDifferenceDegrees
+  );
+}
 
 test("Zero degrees starts Shukla Pratipada", () => {
   const result = getTithiDetails(0);
@@ -52,33 +64,47 @@ test("Invalid phase angle is rejected", () => {
   assert.throws(() => getTithiDetails("12"));
 });
 
-test("Current Tithi is calculated from Astronomy Engine MoonPhase", () => {
+test("Current Tithi uses geocentric Sun-Moon elongation", async () => {
   const date = new Date("2026-12-06T06:00:00.000Z");
-  const result = getTithiAt(date);
-  const expectedPhase = Astronomy.MoonPhase(date);
 
-  assert.equal(
-    result.phaseDegrees,
-    ((expectedPhase % 360) + 360) % 360
-  );
+  const result = await getTithiAt(date);
+  const expectedPhase = await getExpectedElongation(date);
+
+  assert.equal(result.phaseDegrees, expectedPhase);
   assert.ok(result.name);
   assert.ok(result.paksha);
+  assert.ok(Number.isInteger(result.tithiIndex));
 });
 
-test("Next Tithi transition is after the supplied instant", () => {
+test("Next Tithi transition is after the supplied instant", async () => {
   const date = new Date("2026-12-06T06:00:00.000Z");
-  const result = getTithiAt(date);
+
+  const result = await getTithiAt(date);
 
   assert.ok(
     new Date(result.nextTransition.utc).getTime() > date.getTime()
   );
 });
 
-test("Next transition reaches the expected 12-degree boundary", () => {
+test("Previous Tithi transition is before the supplied instant", async () => {
   const date = new Date("2026-12-06T06:00:00.000Z");
-  const result = getTithiAt(date);
+
+  const result = await getTithiAt(date);
+
+  assert.ok(
+    new Date(result.previousTransition.utc).getTime() <= date.getTime()
+  );
+});
+
+test("Next transition reaches the geocentric 12-degree boundary", async () => {
+  const date = new Date("2026-12-06T06:00:00.000Z");
+
+  const result = await getTithiAt(date);
   const transitionDate = new Date(result.nextTransition.utc);
-  const phaseAtTransition = Astronomy.MoonPhase(transitionDate);
+
+  const phaseAtTransition = await getExpectedElongation(
+    transitionDate
+  );
 
   const difference = Math.abs(
     ((((phaseAtTransition - result.nextTransition.targetLongitude) + 540) %
@@ -86,13 +112,34 @@ test("Next transition reaches the expected 12-degree boundary", () => {
   );
 
   assert.ok(
-    difference < 0.01,
-    `Expected phase near boundary, received ${difference} degrees`
+    difference < 0.001,
+    `Expected geocentric elongation near boundary, received ${difference} degrees`
   );
 });
 
-test("Next transition includes valid Indian local date and time", () => {
-  const result = getTithiAt(
+test("Previous transition reaches the geocentric 12-degree boundary", async () => {
+  const date = new Date("2026-12-06T06:00:00.000Z");
+
+  const result = await getTithiAt(date);
+  const transitionDate = new Date(result.previousTransition.utc);
+
+  const phaseAtTransition = await getExpectedElongation(
+    transitionDate
+  );
+
+  const difference = Math.abs(
+    ((((phaseAtTransition - result.previousTransition.targetLongitude) + 540) %
+      360) - 180)
+  );
+
+  assert.ok(
+    difference < 0.001,
+    `Expected previous geocentric elongation near boundary, received ${difference} degrees`
+  );
+});
+
+test("Next transition includes valid Indian local date and time", async () => {
+  const result = await getTithiAt(
     new Date("2026-12-06T06:00:00.000Z"),
     "Asia/Kolkata"
   );
@@ -102,9 +149,24 @@ test("Next transition includes valid Indian local date and time", () => {
   assert.ok(result.nextTransition.localDateTime);
 });
 
-test("Invalid date and timezone are rejected", () => {
-  assert.throws(() => getTithiAt("invalid-date"));
-  assert.throws(() =>
+test("Previous transition includes valid Indian local date and time", async () => {
+  const result = await getTithiAt(
+    new Date("2026-12-06T06:00:00.000Z"),
+    "Asia/Kolkata"
+  );
+
+  assert.match(result.previousTransition.localDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(result.previousTransition.localTime, /^\d{2}:\d{2}:\d{2}$/);
+  assert.ok(result.previousTransition.localDateTime);
+});
+
+test("Invalid date and timezone are rejected", async () => {
+  await assert.rejects(
+    getTithiAt("invalid-date"),
+    /Invalid date/
+  );
+
+  await assert.rejects(
     getTithiAt(new Date(), "Invalid/Timezone")
   );
 });

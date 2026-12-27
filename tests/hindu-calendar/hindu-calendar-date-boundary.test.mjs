@@ -1,4 +1,5 @@
 
+import "./helpers/hinduCalendarApiTestClient.mjs";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 

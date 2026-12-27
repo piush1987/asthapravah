@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   CalendarDays,
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Clock3,
   MapPin,
@@ -28,12 +28,22 @@ import {
 // HELPERS
 // ======================================================
 
-const MONTH_FORMATTER = new Intl.DateTimeFormat("en-IN", {
-  month: "long",
-  year: "numeric",
-});
-
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const HINDI_MONTHS = [
+  "जनवरी",
+  "फरवरी",
+  "मार्च",
+  "अप्रैल",
+  "मई",
+  "जून",
+  "जुलाई",
+  "अगस्त",
+  "सितंबर",
+  "अक्टूबर",
+  "नवंबर",
+  "दिसंबर",
+];
 
 function getIndiaToday() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -63,17 +73,6 @@ function getMonthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function shiftMonth(date, amount) {
-  return new Date(
-    date.getFullYear(),
-    date.getMonth() + amount,
-    1,
-    12,
-    0,
-    0
-  );
-}
-
 function formatHindiDate(dateKey) {
   return new Intl.DateTimeFormat("hi-IN", {
     day: "numeric",
@@ -101,6 +100,7 @@ function safeText(value, fallback = "उपलब्ध नहीं") {
       "nameHindi",
       "name",
       "displayName",
+      "displayNameHindi",
       "label",
       "nameEnglish",
     ];
@@ -133,11 +133,158 @@ function getSelectedMonthInfo(day, monthSystem) {
 function getShortTithi(day) {
   if (!day) return "";
 
+  return day.tithiDisplayName || safeText(day.tithi, "");
+}
+
+// ======================================================
+// VRAT / PARV / FESTIVAL HELPERS
+// ======================================================
+
+const DEFAULT_FESTIVAL_IMAGE =
+  "/images/festivals/festival-default.webp";
+
+
+function getObservanceCategory(event) {
+  return String(
+    event?.categoryId ?? event?.category ?? ""
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "-");
+}
+
+function getEventTier(event) {
+  const declaredTier = String(
+    event?.highlight_tier || event?.highlightTier || ""
+  )
+    .toUpperCase()
+    .trim();
+
+  const category = getObservanceCategory(event);
+
+  const festivalCategories = [
+    "parva",
+    "festival",
+    "sankranti",
+    "jayanti",
+    "regional",
+    "seasonal",
+    "national",
+    "religious-mela",
+  ];
+
+  if (
+    declaredTier === "MAJOR_FESTIVAL" ||
+    festivalCategories.includes(category)
+  ) {
+    return 0;
+  }
+
+  if (declaredTier === "VRAT" || category === "vrat") {
+    return 1;
+  }
+
+  if (
+    declaredTier === "LUNAR_DAY" ||
+    ["lunar", "tithi"].includes(category)
+  ) {
+    return 2;
+  }
+
+  return 3;
+}
+
+
+function getEventPriority(event) {
+  if (
+    event?.priority === null ||
+    event?.priority === undefined ||
+    event?.priority === ""
+  ) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+
+  const priority = Number(event.priority);
+
+  return Number.isFinite(priority)
+    ? priority
+    : Number.MAX_SAFE_INTEGER;
+}
+
+function getPrimaryObservance(events) {
+  if (!Array.isArray(events) || events.length === 0) {
+    return null;
+  }
+
+  return [...events].sort((a, b) => {
+    const tierDifference = getEventTier(a) - getEventTier(b);
+
+    if (tierDifference !== 0) {
+      return tierDifference;
+    }
+
+    const priorityDifference =
+      getEventPriority(a) - getEventPriority(b);
+
+    if (priorityDifference !== 0) {
+      return priorityDifference;
+    }
+
+    return String(a?.eventId || a?.id || "").localeCompare(
+      String(b?.eventId || b?.id || "")
+    );
+  })[0];
+}
+
+function getObservanceImage(event) {
+  const fallbackImage =
+    event?.imageFallback ||
+    event?.fallbackImage ||
+    event?.media?.fallbackImage ||
+    DEFAULT_FESTIVAL_IMAGE;
+
+  const primaryImage =
+    event?.image ||
+    event?.image_url ||
+    event?.media?.image ||
+    fallbackImage;
+
+  return {
+    primaryImage,
+    fallbackImage,
+  };
+}
+
+function getObservanceTitle(event) {
   return (
-    day.tithiDisplayName ||
-    day.tithi ||
-    ""
+    event?.title ||
+    event?.name ||
+    event?.eventId ||
+    event?.id ||
+    "पर्व / व्रत"
   );
+}
+
+function getObservanceCategoryLabel(event) {
+  const category = String(
+    event?.categoryId || event?.category || ""
+  ).toLowerCase();
+
+  const labels = {
+    vrat: "व्रत",
+    parva: "पर्व",
+    festival: "त्योहार",
+    sankranti: "संक्रांति",
+    jayanti: "जयंती",
+    regional: "क्षेत्रीय पर्व",
+    national: "राष्ट्रीय पर्व",
+    seasonal: "मौसमी पर्व",
+    "religious-mela": "धार्मिक मेला",
+    lunar: "तिथि विशेष",
+    tithi: "तिथि विशेष",
+  };
+
+  return labels[category] || "धार्मिक आयोजन";
 }
 
 // ======================================================
@@ -194,6 +341,57 @@ function PanchangDetail({ label, value }) {
   );
 }
 
+function ObservanceImage({ event, className = "" }) {
+  const { primaryImage, fallbackImage } =
+    getObservanceImage(event);
+
+  const [imageSrc, setImageSrc] = useState(primaryImage);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageSrc(primaryImage);
+    setImageFailed(false);
+  }, [primaryImage, fallbackImage]);
+
+  function handleImageError() {
+    if (imageSrc !== fallbackImage) {
+      setImageSrc(fallbackImage);
+      return;
+    }
+
+    if (imageSrc !== DEFAULT_FESTIVAL_IMAGE) {
+      setImageSrc(DEFAULT_FESTIVAL_IMAGE);
+      return;
+    }
+
+    setImageFailed(true);
+  }
+
+  if (imageFailed) {
+    return (
+      <div
+        className={`flex items-center justify-center bg-[#F5EDDD] text-[#8B2F25] ${className}`}
+        aria-label="चित्र उपलब्ध नहीं"
+      >
+        <span className="text-xl" aria-hidden="true">
+          {event?.symbol || "ॐ"}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={imageSrc}
+      alt={event?.imageAlt || getObservanceTitle(event)}
+      loading="lazy"
+      onError={handleImageError}
+      className={className}
+    />
+  );
+}
+
+
 // ======================================================
 // CALENDAR DAY CELL
 // ======================================================
@@ -207,23 +405,143 @@ function CalendarDay({
   monthSystem,
 }) {
   const monthInfo = getSelectedMonthInfo(day, monthSystem);
-
   const tithi = getShortTithi(day);
+
+  const primaryObservance = getPrimaryObservance(day?.events);
+
+  const primaryTier = primaryObservance
+    ? getEventTier(primaryObservance)
+    : null;
+
+
+  const observanceStyles = {
+    vrat: {
+      border: "border-[#65A30D]",
+      background: "bg-[#F0FDF4]",
+      text: "text-[#3F6212]",
+      indicator: "bg-[#65A30D]",
+      label: "व्रत",
+    },
+    parva: {
+      border: "border-[#D97706]",
+      background: "bg-[#FFF1D6]",
+      text: "text-[#92400E]",
+      indicator: "bg-[#D97706]",
+      label: "पर्व",
+    },
+    jayanti: {
+      border: "border-[#9333EA]",
+      background: "bg-[#FAF5FF]",
+      text: "text-[#6B21A8]",
+      indicator: "bg-[#9333EA]",
+      label: "जयंती",
+    },
+    sankranti: {
+      border: "border-[#EA580C]",
+      background: "bg-[#FFF7ED]",
+      text: "text-[#9A3412]",
+      indicator: "bg-[#EA580C]",
+      label: "संक्रांति",
+    },
+    regional: {
+      border: "border-[#0891B2]",
+      background: "bg-[#ECFEFF]",
+      text: "text-[#155E75]",
+      indicator: "bg-[#0891B2]",
+      label: "क्षेत्रीय उत्सव",
+    },
+    seasonal: {
+      border: "border-[#0D9488]",
+      background: "bg-[#F0FDFA]",
+      text: "text-[#115E59]",
+      indicator: "bg-[#0D9488]",
+      label: "ऋतु एवं कृषि पर्व",
+    },
+    national: {
+      border: "border-[#2563EB]",
+      background: "bg-[#EFF6FF]",
+      text: "text-[#1E40AF]",
+      indicator: "bg-[#2563EB]",
+      label: "राष्ट्रीय दिवस",
+    },
+    "religious-mela": {
+      border: "border-[#DB2777]",
+      background: "bg-[#FDF2F8]",
+      text: "text-[#9D174D]",
+      indicator: "bg-[#DB2777]",
+      label: "धार्मिक मेला",
+    },
+    festival: {
+      border: "border-[#D97706]",
+      background: "bg-[#FFF1D6]",
+      text: "text-[#92400E]",
+      indicator: "bg-[#D97706]",
+      label: "त्योहार",
+    },
+    lunar: {
+      border: "border-[#60A5FA]",
+      background: "bg-[#EFF6FF]",
+      text: "text-[#1D4ED8]",
+      indicator: "bg-[#3B82F6]",
+      label: "तिथि विशेष",
+    },
+    tithi: {
+      border: "border-[#60A5FA]",
+      background: "bg-[#EFF6FF]",
+      text: "text-[#1D4ED8]",
+      indicator: "bg-[#3B82F6]",
+      label: "तिथि विशेष",
+    },
+  };
+
+  const primaryCategory = primaryObservance
+    ? getObservanceCategory(primaryObservance)
+    : null;
+
+  const observanceStyle = primaryCategory
+    ? observanceStyles[primaryCategory] || null
+    : null;
+
+  const observanceCategories = [
+    ...new Set(
+      (Array.isArray(day?.events) ? day.events : [])
+        .map(getObservanceCategory)
+        .filter((category) => observanceStyles[category])
+    ),
+  ];
+
+  const observanceIndicators = observanceCategories.map(
+    (category) => observanceStyles[category]
+  );
+
+
+  const cellClassName = isSelected
+    ? "border-[#8B2F25] bg-[#8B2F25] text-white shadow-[0_5px_16px_rgba(100,30,34,0.20)]"
+    : observanceStyle
+      ? `${observanceStyle.border} ${observanceStyle.background} ${observanceStyle.text}`
+      : isToday
+        ? "border-[#B28A45] bg-[#F5EDDD] text-[#54251F]"
+        : "border-transparent bg-white text-[#39211D] hover:border-[#D9BC91] hover:bg-[#FAF5EB]";
 
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={isSelected}
-      aria-label={`${dateNumber}, ${tithi || "पंचांग विवरण उपलब्ध नहीं"}`}
-      className={`group relative flex min-h-[86px] flex-col items-center rounded-xl border p-2 text-center transition-all duration-200 sm:min-h-[112px] sm:p-3 ${
-        isSelected
-          ? "border-[#8B2F25] bg-[#8B2F25] text-white shadow-[0_5px_16px_rgba(100,30,34,0.20)]"
-          : isToday
-            ? "border-[#B28A45] bg-[#F5EDDD] text-[#54251F]"
-            : "border-transparent bg-white text-[#39211D] hover:border-[#D9BC91] hover:bg-[#FAF5EB]"
-      }`}
+      aria-label={[
+        dateNumber,
+        tithi || "पंचांग विवरण उपलब्ध नहीं",
+        primaryObservance
+          ? getObservanceTitle(primaryObservance)
+          : "",
+        observanceStyle?.label || "",
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      className={`group relative flex min-h-[86px] flex-col items-center rounded-xl border-2 p-2 text-center transition-all duration-200 sm:min-h-[112px] sm:p-3 ${cellClassName}`}
     >
+      {/* TODAY INDICATOR */}
+
       {isToday && (
         <span
           className={`absolute right-2 top-2 h-1.5 w-1.5 rounded-full ${
@@ -232,19 +550,78 @@ function CalendarDay({
         />
       )}
 
+
+      {/* EVENT CATEGORY INDICATORS */}
+
+      {observanceIndicators.length > 0 && (
+        <div
+          className="absolute left-2 top-2 flex max-w-[65%] flex-wrap items-center gap-1"
+          aria-label="दिन के आयोजन की श्रेणियाँ"
+        >
+          {observanceIndicators.map((style, index) => (
+            <span
+              key={`${observanceCategories[index]}-${index}`}
+              className={`h-2 w-2 rounded-full ${
+                isSelected ? "bg-[#FFE5B5]" : style.indicator
+              }`}
+              title={style.label}
+            />
+          ))}
+        </div>
+      )}
+
+
+      {/* DATE */}
+
       <span className="text-base font-bold sm:text-lg">
         {dateNumber}
       </span>
 
+      {/* PRIMARY OBSERVANCE */}
+
+      {primaryObservance && (
+        <div className="mt-1 flex w-full min-w-0 flex-col items-center gap-1">
+          <ObservanceImage
+            event={primaryObservance}
+            className="h-8 w-8 rounded-lg border border-[#D8BD8D] object-cover sm:h-10 sm:w-10"
+          />
+
+          <span
+            className={`w-full line-clamp-2 break-words text-[9px] font-bold leading-3 sm:text-[10px] ${
+              isSelected
+                ? "text-[#FFE5B5]"
+                : observanceStyle?.text || "text-[#8B2F25]"
+            }`}
+            title={getObservanceTitle(primaryObservance)}
+          >
+            {getObservanceTitle(primaryObservance)}
+          </span>
+
+          {observanceStyle && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold leading-3 ${
+                isSelected
+                  ? "bg-white/15 text-[#FFE5B5]"
+                  : `${observanceStyle.background} ${observanceStyle.text}`
+              }`}
+            >
+              {observanceStyle.label}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* TITHI */}
+
       <span
         className={`mt-1 line-clamp-2 text-[10px] leading-4 sm:text-xs ${
-          isSelected
-            ? "text-white/90"
-            : "text-[#8B2F25]"
+          isSelected ? "text-white/90" : "text-[#8B2F25]"
         }`}
       >
         {tithi || "—"}
       </span>
+
+      {/* ADHIK MAAS */}
 
       {monthInfo?.isAdhikMaas && (
         <span
@@ -273,8 +650,13 @@ export default function HinduCalendarPage() {
   );
 
   const [selectedDate, setSelectedDate] = useState(today);
-
   const [monthSystem, setMonthSystem] = useState("purnimanta");
+
+  // Year/month selector
+  const [yearPickerOpen, setYearPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() =>
+    String(parseDateKey(getIndiaToday()).getFullYear())
+  );
 
   const [location, setLocation] = useState(() => ({
     ...DEFAULT_PANCHANG_LOCATION,
@@ -328,6 +710,7 @@ export default function HinduCalendarPage() {
         const params = new URLSearchParams({
           month,
           location: JSON.stringify(location),
+          monthSystem,
         });
 
         const response = await fetch(
@@ -357,7 +740,7 @@ export default function HinduCalendarPage() {
         }
       }
     },
-    [visibleMonth, location]
+    [visibleMonth, location, monthSystem]
   );
 
   useEffect(() => {
@@ -401,6 +784,10 @@ export default function HinduCalendarPage() {
 
   const selectedDay = daysByDate[selectedDate] || null;
 
+    const selectedObservances = Array.isArray(selectedDay?.events)
+    ? selectedDay.events
+    : [];
+
   const selectedMonthInfo = getSelectedMonthInfo(
     selectedDay,
     monthSystem
@@ -409,21 +796,45 @@ export default function HinduCalendarPage() {
   const selectedEnglishDate = selectedDay?.englishDate;
 
   // ----------------------------------------------------
-  // NAVIGATION
+  // YEAR / MONTH SELECTION
   // ----------------------------------------------------
 
-  const goToMonth = (amount) => {
-    const nextMonth = shiftMonth(visibleMonth, amount);
+  const openYearPicker = () => {
+    setPickerYear(String(year));
+    setYearPickerOpen((previous) => !previous);
+  };
+
+  const selectCalendarMonth = (monthIndex) => {
+    const selectedYear = Number(pickerYear);
+
+    if (
+      !Number.isInteger(selectedYear) ||
+      selectedYear < 1 ||
+      selectedYear > 9999
+    ) {
+      return;
+    }
+
+    const nextMonth = new Date(
+      selectedYear,
+      monthIndex,
+      1,
+      12,
+      0,
+      0
+    );
 
     setVisibleMonth(nextMonth);
 
     setSelectedDate(
       formatDateKey(
-        nextMonth.getFullYear(),
-        nextMonth.getMonth() + 1,
+        selectedYear,
+        monthIndex + 1,
         1
       )
     );
+
+    setYearPickerOpen(false);
   };
 
   const goToToday = () => {
@@ -431,13 +842,13 @@ export default function HinduCalendarPage() {
 
     setVisibleMonth(todayDate);
     setSelectedDate(today);
+    setPickerYear(String(todayDate.getFullYear()));
+    setYearPickerOpen(false);
   };
 
   const selectDate = (dateKey) => {
     setSelectedDate(dateKey);
   };
-
-  const monthTitle = MONTH_FORMATTER.format(visibleMonth);
 
   const currentMonthSystemLabel =
     monthSystem === "purnimanta"
@@ -478,9 +889,7 @@ export default function HinduCalendarPage() {
 
       <main className="min-h-screen overflow-hidden bg-[#FFFDF8] text-[#292524]">
 
-        {/* ==================================================
-            HERO
-        ================================================== */}
+        {/* HERO */}
 
         <section className="relative overflow-hidden border-b border-[#E6D5B5] bg-[#F7F0E4]">
           <div className="mandala-pattern pointer-events-none absolute inset-0 opacity-50" />
@@ -520,9 +929,7 @@ export default function HinduCalendarPage() {
           </div>
         </section>
 
-        {/* ==================================================
-            CALENDAR
-        ================================================== */}
+        {/* CALENDAR */}
 
         <section className="mx-auto max-w-7xl px-3 py-8 sm:px-6 sm:py-12 lg:px-8">
           <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[1.25fr_0.75fr]">
@@ -536,19 +943,23 @@ export default function HinduCalendarPage() {
               <div className="border-b border-[#EEE5D5] bg-gradient-to-r from-[#FAF5EB] to-[#F5EDDD] p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
 
+                  {/* LEFT: CURRENT MONTH AND YEAR */}
+
                   <div>
                     <p className="text-xs font-bold tracking-[0.16em] text-[#A17B4D]">
                       MONTHLY CALENDAR
                     </p>
 
-                    <h2 className="mt-1 text-2xl text-[#54251F] sm:text-3xl">
-                      {monthTitle}
+                    <h2 className="mt-1 text-2xl font-bold text-[#54251F] sm:text-3xl">
+                      {HINDI_MONTHS[monthNumber - 1]} {year}
                     </h2>
 
                     <p className="mt-1 text-xs text-[#81736A]">
                       {currentMonthSystemLabel}
                     </p>
                   </div>
+
+                  {/* RIGHT: TODAY AND YEAR SELECTOR */}
 
                   <div className="flex items-center gap-2">
                     <button
@@ -561,23 +972,87 @@ export default function HinduCalendarPage() {
 
                     <button
                       type="button"
-                      onClick={() => goToMonth(-1)}
-                      aria-label="पिछला महीना"
-                      className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6D5B5] bg-white text-[#8B2F25] transition hover:border-[#B28A45] hover:bg-[#F5EDDD]"
+                      onClick={openYearPicker}
+                      aria-expanded={yearPickerOpen}
+                      aria-controls="calendar-year-month-picker"
+                      aria-label={`वर्ष ${year} बदलें`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D8BD8D] bg-white px-4 py-2 text-sm font-bold text-[#54251F] transition hover:border-[#B28A45] hover:bg-[#F5EDDD]"
                     >
-                      <ChevronLeft size={20} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => goToMonth(1)}
-                      aria-label="अगला महीना"
-                      className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6D5B5] bg-white text-[#8B2F25] transition hover:border-[#B28A45] hover:bg-[#F5EDDD]"
-                    >
-                      <ChevronRight size={20} />
+                      {year}
+                      <ChevronDown
+                        size={16}
+                        className={`transition-transform ${
+                          yearPickerOpen ? "rotate-180" : ""
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>
+
+                {/* YEAR INPUT AND 12 MONTHS */}
+
+                {yearPickerOpen && (
+                  <div
+                    id="calendar-year-month-picker"
+                    className="mt-5 rounded-xl border border-[#E6D5B5] bg-white p-4 shadow-sm"
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <label
+                        htmlFor="calendar-select-year"
+                        className="text-sm font-bold text-[#54251F]"
+                      >
+                        वर्ष चुनें
+                      </label>
+
+                      <input
+                        id="calendar-select-year"
+                        type="number"
+                        min="1"
+                        max="9999"
+                        step="1"
+                        value={pickerYear}
+                        onChange={(event) =>
+                          setPickerYear(event.target.value)
+                        }
+                        className="w-28 rounded-lg border border-[#D8BD8D] bg-[#FAF7F1] px-3 py-2 text-center text-sm font-bold text-[#54251F] outline-none focus:border-[#8B2F25] focus:ring-2 focus:ring-[#8B2F25]/15"
+                        aria-label="कैलेंडर का वर्ष"
+                      />
+                    </div>
+
+                    <p className="mb-3 text-sm font-bold text-[#54251F]">
+                      {pickerYear || "वर्ष"} — महीना चुनें
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {HINDI_MONTHS.map((monthName, index) => {
+                        const isActive =
+                          Number(pickerYear) === year &&
+                          visibleMonth.getMonth() === index;
+
+                        return (
+                          <button
+                            key={monthName}
+                            type="button"
+                            onClick={() => selectCalendarMonth(index)}
+                            aria-pressed={isActive}
+                            disabled={
+                              !Number.isInteger(Number(pickerYear)) ||
+                              Number(pickerYear) < 1 ||
+                              Number(pickerYear) > 9999
+                            }
+                            className={`rounded-lg border px-2 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                              isActive
+                                ? "border-[#8B2F25] bg-[#8B2F25] text-white shadow-sm"
+                                : "border-[#E6D5B5] bg-[#FAF7F1] text-[#54251F] hover:border-[#B28A45] hover:bg-[#F5EDDD]"
+                            }`}
+                          >
+                            {monthName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Month System Selector */}
 
@@ -676,24 +1151,51 @@ export default function HinduCalendarPage() {
                 )}
               </div>
 
-              {/* Legend */}
+              {/* LEGEND */}
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EEE5D5] bg-[#FAF7F1] px-4 py-4">
-                <div className="flex items-center gap-2 text-xs text-[#78675B]">
-                  <span className="h-3 w-3 rounded-full border border-[#B28A45] bg-[#F5EDDD]" />
-                  आज
-                </div>
 
-                <div className="flex items-center gap-2 text-xs text-[#78675B]">
-                  <span className="h-3 w-3 rounded-full bg-[#8B2F25]" />
-                  चुनी हुई तारीख
-                </div>
+<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#D97706]" />
+    पर्व
+  </div>
 
-                <div className="flex items-center gap-2 text-xs text-[#78675B]">
-                  <span className="h-3 w-3 rounded-full border border-[#E6D5B5] bg-white" />
-                  सामान्य तारीख
-                </div>
-              </div>
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#65A30D]" />
+    व्रत
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#9333EA]" />
+    जयंती
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#EA580C]" />
+    संक्रांति
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#0891B2]" />
+    क्षेत्रीय उत्सव
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#0D9488]" />
+    ऋतु एवं कृषि पर्व
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#2563EB]" />
+    राष्ट्रीय दिवस
+  </div>
+
+  <div className="flex items-center gap-2 text-xs text-[#78675B]">
+    <span className="h-3 w-3 rounded-full bg-[#DB2777]" />
+    धार्मिक मेला
+  </div>
+</div>
+
 
               {loading && (
                 <div className="flex items-center justify-center gap-2 border-t border-[#EEE5D5] bg-white px-4 py-3 text-xs text-[#8E6A30]">
@@ -793,6 +1295,64 @@ export default function HinduCalendarPage() {
                     </div>
                   )}
                 </div>
+              </section>
+
+                            {/* ALL VRAT / PARV / FESTIVALS */}
+
+              <section className="rounded-2xl border border-[#E6D5B5] bg-white p-5 shadow-[0_5px_20px_rgba(71,45,25,0.05)] sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-[#54251F]">
+                      आज के व्रत एवं त्योहार
+                    </h3>
+
+                    <p className="mt-1 text-[11px] text-[#A17B4D]">
+                      VRAT · PARV · FESTIVALS
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-[#F5EDDD] px-3 py-1 text-xs font-bold text-[#8B2F25]">
+                    {selectedObservances.length}
+                  </span>
+                </div>
+
+                {selectedObservances.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedObservances.map((event, index) => (
+                      <div
+                        key={`${event.eventId || event.id || "event"}-${event.date || selectedDate}-${index}`}
+                        className="flex min-w-0 items-center gap-3 rounded-xl border border-[#EEE5D5] bg-[#FAF7F1] p-3"
+                      >
+                        <ObservanceImage
+                          event={event}
+                          className="h-16 w-16 shrink-0 rounded-lg border border-[#E6D5B5] object-cover"
+                        />
+
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-bold text-[#54251F]">
+                            {getObservanceTitle(event)}
+                          </p>
+
+                          <p className="mt-1 text-[11px] font-semibold text-[#A17B4D]">
+                            {getObservanceCategoryLabel(event)}
+                          </p>
+
+                          {event.subtitle ? (
+                            <p className="mt-1 text-xs text-[#81736A]">
+                              {event.subtitle}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-[#D8BD8D] bg-[#FAF7F1] px-4 py-6 text-center">
+                    <p className="text-sm font-semibold text-[#78675B]">
+                      इस तारीख को कोई व्रत या त्योहार दर्ज नहीं है।
+                    </p>
+                  </div>
+                )}
               </section>
 
               {/* Tithi Card */}
@@ -935,9 +1495,7 @@ export default function HinduCalendarPage() {
           </div>
         </section>
 
-        {/* ==================================================
-            FOOTNOTE
-        ================================================== */}
+        {/* FOOTNOTE */}
 
         <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
           <div className="rounded-2xl border border-[#E6D5B5] bg-[#FAF5EB] px-5 py-5 text-center">

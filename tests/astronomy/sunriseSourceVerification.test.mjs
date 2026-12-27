@@ -3,7 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { getPanchang } from "../../lib/panchang.js";
-import { getDailyAstronomy } from "../../lib/astronomy/dailyAstronomy.js";
+import {
+  getDailyAstronomy,
+} from "../../lib/astronomy/dailyAstronomy.js";
 
 const OPTIONS = {
   date: "2026-12-07",
@@ -20,7 +22,7 @@ test("Panchang calculation timestamp matches Daily Astronomy sunrise event", asy
     OPTIONS.location
   );
 
-  const dailyAstronomy = getDailyAstronomy({
+  const dailyAstronomy = await getDailyAstronomy({
     localDate: OPTIONS.date,
     location: OPTIONS.location,
   });
@@ -58,7 +60,8 @@ test("Panchang calculation timestamp matches Daily Astronomy sunrise event", asy
     date: OPTIONS.date,
     panchangSunriseUTC: panchangSunrise.toISOString(),
     dailyAstronomySunriseUTC: dailySunrise.toISOString(),
-    differenceMilliseconds:
-      Math.abs(panchangSunrise.getTime() - dailySunrise.getTime()),
+    differenceMilliseconds: Math.abs(
+      panchangSunrise.getTime() - dailySunrise.getTime()
+    ),
   });
 });

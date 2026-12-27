@@ -1,383 +1,375 @@
 
-const PHOTON_API = "https://photon.komoot.io/api/";
-const CACHE_MAX_AGE = 60 * 60;
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
-const INDIA_BOUNDS = {
-  minLat: 6,
-  maxLat: 38,
-  minLon: 67,
-  maxLon: 98,
-};
+import {
+  CalendarDays,
+  Sparkles,
+  ArrowUpRight,
+} from "lucide-react";
 
-const STATE_NAMES_HI = {
-  "Andhra Pradesh": "आंध्र प्रदेश",
-  "Arunachal Pradesh": "अरुणाचल प्रदेश",
-  Assam: "असम",
-  Bihar: "बिहार",
-  Chhattisgarh: "छत्तीसगढ़",
-  Goa: "गोवा",
-  Gujarat: "गुजरात",
-  Haryana: "हरियाणा",
-  "Himachal Pradesh": "हिमाचल प्रदेश",
-  Jharkhand: "झारखंड",
-  Karnataka: "कर्नाटक",
-  Kerala: "केरल",
-  "Madhya Pradesh": "मध्य प्रदेश",
-  Maharashtra: "महाराष्ट्र",
-  Manipur: "मणिपुर",
-  Meghalaya: "मेघालय",
-  Mizoram: "मिजोरam",
-  Nagaland: "नागालैंड",
-  Odisha: "ओडिशा",
-  Punjab: "पंजाब",
-  Rajasthan: "राजस्थान",
-  Sikkim: "सिक्किम",
-  "Tamil Nadu": "तमिलनाडु",
-  Telangana: "तेलंगाना",
-  Tripura: "त्रिपुरा",
-  "Uttar Pradesh": "उत्तर प्रदेश",
-  Uttarakhand: "उत्तराखंड",
-  "West Bengal": "पश्चिम बंगाल",
-  "Andaman and Nicobar Islands": "अंडमान और निकोबार द्वीपसमूह",
-  Chandigarh: "चंडीगढ़",
-  "Dadra and Nagar Haveli and Daman and Diu":
-    "दादरा और नगर हवेली और दमन और दीव",
-  Delhi: "दिल्ली",
-  "Jammu and Kashmir": "जम्मू और कश्मीर",
-  Ladakh: "लद्दाख",
-  Lakshadweep: "लक्षद्वीप",
-  Puducherry: "पुदुचेरी",
-};
+import {
+  getSavedPanchangLocation,
+  PANCHANG_LOCATION_EVENT,
+} from "../../lib/panchangLocation.js";
 
-function clean(value) {
-  if (typeof value !== "string") return "";
-  return value.trim();
+import {
+  DEFAULT_PANCHANG_MONTH_SYSTEM,
+  getSavedPanchangMonthSystem,
+  normalizePanchangMonthSystem,
+  PANCHANG_MONTH_SYSTEM_EVENT,
+} from "../../lib/panchangMonthSystem.js";
+
+const TIME_ZONE = "Asia/Kolkata";
+
+function getIndianDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
-function getHindiStateName(state) {
-  const value = clean(state);
-  return STATE_NAMES_HI[value] || value;
+function getMillisecondsUntilNextIndianDay() {
+  const now = new Date();
+  const currentDate = getIndianDate();
+
+  let low = 0;
+  let high = 36 * 60 * 60 * 1000;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const candidate = new Date(now.getTime() + middle);
+
+    const candidateDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(candidate);
+
+    if (candidateDate === currentDate) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return Math.max(1000, high + 1000);
 }
 
-function getPlaceType(properties) {
-  const osmValue = clean(properties.osm_value).toLowerCase();
-  const type = clean(properties.type).toLowerCase();
+function getPanchangStripDisplay(panchang, monthSystem) {
+  if (!panchang) return "";
 
-  if (
-    ["village", "hamlet", "isolated_dwelling"].includes(osmValue) ||
-    ["village", "hamlet"].includes(type)
-  ) {
-    return "गाँव";
-  }
+  const selectedMonth =
+    monthSystem === "amanta"
+      ? panchang.amanta
+      : panchang.purnimanta;
 
-  if (osmValue === "town" || type === "town") {
-    return "कस्बा";
-  }
-
-  if (
-    ["city", "municipality"].includes(osmValue) ||
-    ["city", "municipality"].includes(type)
-  ) {
-    return "शहर";
-  }
-
-  if (
-    ["suburb", "neighbourhood", "quarter"].includes(osmValue)
-  ) {
-    return "क्षेत्र";
-  }
-
-  if (
-    osmValue === "administrative" ||
-    type === "administrative"
-  ) {
-    return "प्रशासनिक क्षेत्र";
-  }
-
-  return "स्थान";
-}
-
-function isInIndia(latitude, longitude) {
-  return (
-    Number.isFinite(latitude) &&
-    Number.isFinite(longitude) &&
-    latitude >= INDIA_BOUNDS.minLat &&
-    latitude <= INDIA_BOUNDS.maxLat &&
-    longitude >= INDIA_BOUNDS.minLon &&
-    longitude <= INDIA_BOUNDS.maxLon
-  );
-}
-
-function normalizeResult(feature) {
-  const properties = feature?.properties || {};
-  const coordinates = feature?.geometry?.coordinates || [];
-
-  const longitude = Number(coordinates[0]);
-  const latitude = Number(coordinates[1]);
-
-  if (!isInIndia(latitude, longitude)) {
-    return null;
-  }
-
-  const country = clean(properties.country);
-
-  if (country && !/india|भारत/i.test(country)) {
-    return null;
-  }
-
-  const name = clean(properties.name);
-
-  if (!name) {
-    return null;
-  }
-
-  const stateOriginal = clean(properties.state);
-  const district = clean(properties.district);
-
-  // केवल स्रोत में स्पष्ट रूप से उपलब्ध जानकारी लें।
-  // county को जिला या तहसील नहीं मानें।
-  const tehsil =
-    clean(properties.tehsil) ||
-    clean(properties.subdistrict);
-
-  const state = getHindiStateName(stateOriginal);
-  const type = getPlaceType(properties);
-
-  const displayParts = [
-    name,
-    tehsil,
-    district,
-    state,
-    "भारत",
-  ].filter(Boolean);
-
-  const osmType = clean(properties.osm_type);
-  const osmId = properties.osm_id;
-
-  const id =
-    osmType && osmId !== undefined
-      ? `${osmType}-${osmId}`
-      : `${latitude.toFixed(6)}-${longitude.toFixed(6)}-${name}`;
-
-  return {
-    id,
-    name,
-    type,
-    tehsil,
-    district,
-    state,
-    admin1: state,
-    admin2: district,
-    country: "भारत",
-    displayName: [...new Set(displayParts)].join(", "),
-    latitude,
-    longitude,
-
-    // Photon से प्रमाणित ऊँचाई उपलब्ध नहीं है।
-    elevation: null,
-
-    source: "OpenStreetMap",
+  const month = selectedMonth || {
+    month: panchang.month,
+    isAdhikMaas: panchang.isAdhikMaas,
   };
+
+  if (!month?.month) {
+    return panchang.display || "पंचांग उपलब्ध नहीं है";
+  }
+
+  const monthName = `${month.isAdhikMaas ? "अधिक " : ""}${month.month}`;
+
+  const tithiName =
+    typeof panchang.tithi === "string"
+      ? panchang.tithi
+      : panchang.tithi?.nameHindi ||
+        panchang.tithi?.name ||
+        "";
+
+  return [
+    panchang.vikramSamvat
+      ? `विक्रम संवत ${panchang.vikramSamvat}`
+      : "",
+    monthName,
+    panchang.paksha || "",
+    tithiName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
+export default function PanchangStrip() {
+  const [panchangData, setPanchangData] = useState(null);
+  const [englishDate, setEnglishDate] = useState("");
+  const [hasError, setHasError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [location, setLocation] = useState(null);
 
-function scoreResult(location, query) {
-  const normalize = (value) =>
-    String(value || "")
-      .toLowerCase()
-      .normalize("NFKC")
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-  const q = normalize(query);
-  const name = normalize(location.name);
-  const district = normalize(location.district);
-  const tehsil = normalize(location.tehsil);
-  const state = normalize(location.state);
-  const type = normalize(location.type);
-
-  const words = q.split(" ").filter(Boolean);
-  const firstWord = words[0] || "";
-
-  let score = 0;
-
-  // स्थान के नाम को सबसे अधिक प्राथमिकता
-  if (name === q) {
-    score += 200;
-  } else if (name === firstWord) {
-    score += 180;
-  } else if (name.startsWith(firstWord + " ")) {
-    score += 150;
-  } else if (name.includes(firstWord)) {
-    score += 100;
-  }
-
-  // खोज के बाकी शब्दों का मिलान
-  for (const word of words) {
-    if (name.includes(word)) score += 20;
-    if (district.includes(word)) score += 12;
-    if (tehsil.includes(word)) score += 12;
-    if (state.includes(word)) score += 8;
-  }
-
-  // शहर और कस्बे को सामान्य POI से ऊपर रखें
-  if (type === "शहर") score += 45;
-  if (type === "कस्बा") score += 35;
-  if (type === "गाँव") score += 25;
-  if (type === "प्रशासनिक क्षेत्र") score += 15;
-  if (type === "स्थान") score -= 15;
-  if (type === "क्षेत्र") score -= 5;
-
-  // खोज में Akbarpur जैसे शहर का नाम हो तो
-  // PHC, Junction, Road जैसे POI नीचे रहें।
-  const poiWords = [
-    "phc",
-    "hospital",
-    "junction",
-    "railway",
-    "station",
-    "road",
-    "police",
-    "school",
-    "college",
-    "sugar mill",
-    "airfield",
-  ];
-
-  if (poiWords.some((word) => name.includes(word))) {
-    score -= 100;
-  }
-
-  // जिला और तहसील की सटीक जानकारी को अतिरिक्त महत्व
-  if (district && words.some((word) => district.includes(word))) {
-    score += 25;
-  }
-
-  if (tehsil && words.some((word) => tehsil.includes(word))) {
-    score += 25;
-  }
-
-  return score;
-}
-
-
-function deduplicateResults(results) {
-  const seen = new Set();
-
-  return results.filter((item) => {
-    const key = [
-      item.name.toLowerCase(),
-      item.latitude.toFixed(5),
-      item.longitude.toFixed(5),
-    ].join("|");
-
-    if (seen.has(key)) {
-      return false;
-    }
-
-    seen.add(key);
-    return true;
-  });
-}
-
-export default async function handler(req, res) {
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-
-    return res.status(405).json({
-      success: false,
-      message: "केवल GET अनुरोध स्वीकार है।",
-      results: [],
-    });
-  }
-
-  const query = clean(
-    Array.isArray(req.query.q)
-      ? req.query.q[0]
-      : req.query.q
+  const [monthSystem, setMonthSystem] = useState(
+    DEFAULT_PANCHANG_MONTH_SYSTEM
   );
 
-  if (query.length < 2 || query.length > 100) {
-    return res.status(400).json({
-      success: false,
-      message:
-        "कृपया 2 से 100 अक्षरों के बीच स्थान का नाम दर्ज करें।",
-      results: [],
-    });
-  }
+  const requestIdRef = useRef(0);
 
-  try {
-    const url = new URL(PHOTON_API);
+  useEffect(() => {
+    setLocation(getSavedPanchangLocation());
 
-    url.searchParams.set("q", `${query} India`);
-    url.searchParams.set("limit", "40");
-
-    const response = await fetch(url.toString(), {
-      headers: {
-        Accept: "application/json",
-      },
-    });
-
-    // Error की वास्तविक जानकारी सुरक्षित रखें।
-    const responseText = await response.text();
-
-    if (!response.ok) {
-      console.error("Photon API error response:", {
-        status: response.status,
-        body: responseText,
-        requestUrl: url.toString(),
-      });
-
-      throw new Error(
-        `Photon API status: ${response.status}`
+    function handleLocationChange(event) {
+      setLocation(
+        event.detail || getSavedPanchangLocation()
       );
     }
 
-    let data;
+    window.addEventListener(
+      PANCHANG_LOCATION_EVENT,
+      handleLocationChange
+    );
 
-    try {
-      data = JSON.parse(responseText);
-    } catch {
-      throw new Error(
-        "Photon API ने वैध JSON Response नहीं लौटाया।"
+    return () => {
+      window.removeEventListener(
+        PANCHANG_LOCATION_EVENT,
+        handleLocationChange
+      );
+    };
+  }, []);
+
+  useEffect(() => {
+    setMonthSystem(getSavedPanchangMonthSystem());
+
+    function handleMonthSystemChange(event) {
+      setMonthSystem(
+        normalizePanchangMonthSystem(event.detail)
       );
     }
 
-    const features = Array.isArray(data.features)
-      ? data.features
-      : [];
-
-    const results = features
-      .map(normalizeResult)
-      .filter(Boolean);
-
-    const uniqueResults = deduplicateResults(results);
-
-    uniqueResults.sort(
-      (a, b) =>
-        scoreResult(b, query) - scoreResult(a, query)
+    window.addEventListener(
+      PANCHANG_MONTH_SYSTEM_EVENT,
+      handleMonthSystemChange
     );
 
-    res.setHeader(
-      "Cache-Control",
-      `s-maxage=${CACHE_MAX_AGE}, stale-while-revalidate=3600`
-    );
+    return () => {
+      window.removeEventListener(
+        PANCHANG_MONTH_SYSTEM_EVENT,
+        handleMonthSystemChange
+      );
+    };
+  }, []);
 
-    return res.status(200).json({
-      success: true,
-      query,
-      count: uniqueResults.length,
-      results: uniqueResults.slice(0, 30),
-    });
-  } catch (error) {
-    console.error("Location search error:", error);
+  useEffect(() => {
+    if (!location) return undefined;
 
-    return res.status(503).json({
-      success: false,
-      message:
-        "स्थान की जानकारी अभी प्राप्त नहीं हो सकी। कृपया कुछ देर बाद पुनः प्रयास करें।",
-      results: [],
-    });
-  }
+    let active = true;
+    let midnightTimeout = null;
+    let controller = null;
+
+    async function updatePanchang() {
+      const currentRequestId = ++requestIdRef.current;
+
+      if (controller) {
+        controller.abort();
+      }
+
+      const currentController = new AbortController();
+      controller = currentController;
+
+      setIsLoading(true);
+      setHasError(false);
+
+      try {
+        const today = getIndianDate();
+
+        const params = new URLSearchParams({
+          date: today,
+          location: JSON.stringify(location),
+          monthSystem,
+        });
+
+        const response = await fetch(
+          `/api/panchang?${params.toString()}`,
+          {
+            method: "GET",
+            signal: currentController.signal,
+            headers: {
+              Accept: "application/json",
+            },
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.error || "Panchang calculation failed."
+          );
+        }
+
+        if (
+          !active ||
+          currentController.signal.aborted ||
+          currentRequestId !== requestIdRef.current
+        ) {
+          return;
+        }
+
+        if (result.date !== today) {
+          throw new Error(
+            "प्राप्त पंचांग की तारीख वर्तमान भारतीय तारीख से मेल नहीं खाती।"
+          );
+        }
+
+        setPanchangData(result);
+        setEnglishDate(result.englishDate || "");
+        setHasError(false);
+      } catch (error) {
+        if (
+          error?.name === "AbortError" ||
+          !active ||
+          currentRequestId !== requestIdRef.current
+        ) {
+          return;
+        }
+
+        console.error(
+          "Panchang calculation failed:",
+          error
+        );
+
+        setPanchangData(null);
+        setEnglishDate("");
+        setHasError(true);
+      } finally {
+        if (
+          active &&
+          currentRequestId === requestIdRef.current
+        ) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    function scheduleNextIndianDay() {
+      if (midnightTimeout) {
+        clearTimeout(midnightTimeout);
+      }
+
+      midnightTimeout = setTimeout(() => {
+        if (!active) return;
+
+        updatePanchang();
+        scheduleNextIndianDay();
+      }, getMillisecondsUntilNextIndianDay());
+    }
+
+    updatePanchang();
+    scheduleNextIndianDay();
+
+    return () => {
+      active = false;
+
+      requestIdRef.current += 1;
+
+      if (controller) {
+        controller.abort();
+      }
+
+      if (midnightTimeout) {
+        clearTimeout(midnightTimeout);
+      }
+    };
+  }, [location, monthSystem]);
+
+  return (
+    <section
+      aria-label="हिंदी और अंग्रेज़ी कैलेंडर"
+      className="relative z-10 overflow-hidden border-y border-amber-400/30 bg-[#35130F] text-white"
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_50%,rgba(217,119,6,0.18),transparent_42%),radial-gradient(ellipse_at_90%_50%,rgba(180,83,9,0.16),transparent_40%)]" />
+
+      <div className="relative mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:min-h-[104px] lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-8">
+
+        {/* LEFT: PANCHANG INFORMATION */}
+
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/40 bg-amber-300/10 text-amber-300 sm:h-12 sm:w-12">
+            <CalendarDays size={25} strokeWidth={1.8} />
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold tracking-wide text-amber-200/80 sm:text-xs">
+              <span>आज की हिंदी तारीख</span>
+              <span className="text-amber-400/60">·</span>
+              <span>दैनिक पंचांग</span>
+            </div>
+
+            <p
+              className="mt-1 text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-[26px]"
+              aria-live="polite"
+            >
+              {hasError
+                ? "पंचांग उपलब्ध नहीं है"
+                : panchangData
+                  ? getPanchangStripDisplay(
+                      panchangData,
+                      monthSystem
+                    )
+                  : isLoading
+                    ? "पंचांग की गणना हो रही है..."
+                    : "पंचांग उपलब्ध नहीं है"}
+            </p>
+
+            <p className="mt-1 text-xs font-medium text-amber-100/75 sm:text-sm">
+              {englishDate}
+            </p>
+
+            {location && (
+              <p className="mt-1 text-[11px] text-amber-200/70">
+                <span className="inline-flex items-center gap-1">
+                  <span aria-hidden="true">📍</span>
+                  {location.displayName}
+                </span>
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: NAVIGATION BUTTONS */}
+
+        <nav
+          aria-label="साधना मेन्यू"
+          className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3 lg:ml-auto lg:w-auto"
+        >
+          <Link
+            href="/sadhana/panchang"
+            className="group inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300/30 bg-white/[0.06] px-3 py-2 text-sm font-bold text-amber-50 transition-all duration-300 hover:border-amber-300/80 hover:bg-amber-300/10 sm:px-4"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-300/10 text-amber-300 transition group-hover:bg-amber-300 group-hover:text-[#35130F]">
+              <CalendarDays size={18} />
+            </span>
+
+            <span>पंचांग देखें</span>
+
+            <ArrowUpRight
+              size={14}
+              className="text-amber-300/70 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+            />
+          </Link>
+
+          <Link
+            href="/sadhana/jap-mala"
+            className="group inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300/30 bg-white/[0.06] px-3 py-2 text-sm font-bold text-amber-50 transition-all duration-300 hover:border-amber-300/80 hover:bg-amber-300/10 sm:px-4"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-300/10 text-amber-300 transition group-hover:bg-amber-300 group-hover:text-[#35130F]">
+              <Sparkles size={18} />
+            </span>
+
+            <span>जाप माला</span>
+
+            <ArrowUpRight
+              size={14}
+              className="text-amber-300/70 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+            />
+          </Link>
+        </nav>
+      </div>
+    </section>
+  );
 }

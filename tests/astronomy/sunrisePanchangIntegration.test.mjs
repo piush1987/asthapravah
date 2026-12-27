@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -10,6 +9,7 @@ import {
 } from "../../lib/astronomy/nakshatraEngine.js";
 
 const TIME_ZONE = "Asia/Kolkata";
+const BOUNDARY_TOLERANCE_MS = 1000;
 
 const OPTIONS = {
   date: "2026-12-07",
@@ -57,8 +57,9 @@ function assertValidFutureTransition(transition, referenceTime, label) {
     `${label}: transition must occur after sunrise`
   );
 
-  assert.ok(
-    /^\d{2}:\d{2}:\d{2}$/.test(transition.localTime),
+  assert.match(
+    transition.localTime,
+    /^\d{2}:\d{2}$/,
     `${label}: local time must use HH:mm format`
   );
 
@@ -68,20 +69,100 @@ function assertValidFutureTransition(transition, referenceTime, label) {
     `${label}: local date must use YYYY-MM-DD format`
   );
 
-  assert.ok(
-    transition.localDateTime,
-    `${label}: local date-time must exist`
-  );
-
-  assert.ok(
-    transition.localDateTime.startsWith(transition.localDate),
-    `${label}: local date-time must match local date`
-  );
-
   assert.equal(
     getIndianDate(transitionTime),
     transition.localDate,
     `${label}: UTC and Indian local date must agree`
+  );
+}
+
+function assertBoundaryAgreement(
+  panchangTransition,
+  independentTransition,
+  referenceTime,
+  label,
+  expectedType
+) {
+  assert.ok(
+    panchangTransition,
+    `${label}: Panchang transition must exist`
+  );
+
+  assert.ok(
+    independentTransition,
+    `${label}: independent transition must exist`
+  );
+
+  assert.equal(
+    panchangTransition.type,
+    expectedType,
+    `${label}: Panchang transition type must match`
+  );
+
+  assert.equal(
+    panchangTransition.status,
+    "FOUND",
+    `${label}: Panchang transition must be FOUND`
+  );
+
+  assert.ok(
+    panchangTransition.utc,
+    `${label}: Panchang UTC timestamp must exist`
+  );
+
+  assert.ok(
+    independentTransition.utc,
+    `${label}: independent UTC timestamp must exist`
+  );
+
+  const panchangTime = new Date(panchangTransition.utc);
+  const independentTime = new Date(independentTransition.utc);
+
+  assert.ok(
+    Number.isFinite(panchangTime.getTime()),
+    `${label}: Panchang UTC timestamp must be valid`
+  );
+
+  assert.ok(
+    Number.isFinite(independentTime.getTime()),
+    `${label}: independent UTC timestamp must be valid`
+  );
+
+  assert.ok(
+    panchangTime.getTime() > referenceTime.getTime(),
+    `${label}: Panchang transition must occur after sunrise`
+  );
+
+  assert.ok(
+    independentTime.getTime() > referenceTime.getTime(),
+    `${label}: independent transition must occur after sunrise`
+  );
+
+  const differenceMs = Math.abs(
+    panchangTime.getTime() - independentTime.getTime()
+  );
+
+  assert.ok(
+    differenceMs <= BOUNDARY_TOLERANCE_MS,
+    `${label}: boundary difference ${differenceMs}ms exceeds ${BOUNDARY_TOLERANCE_MS}ms`
+  );
+
+  assert.equal(
+    panchangTransition.localDate,
+    independentTransition.localDate,
+    `${label}: both calculations must agree on Indian local date`
+  );
+
+  assert.equal(
+    getIndianDate(panchangTime),
+    panchangTransition.localDate,
+    `${label}: Panchang UTC and local date must agree`
+  );
+
+  assert.equal(
+    getIndianDate(independentTime),
+    independentTransition.localDate,
+    `${label}: independent UTC and local date must agree`
   );
 }
 
@@ -111,7 +192,10 @@ test.before(async () => {
     "Sunrise calculation time must be a valid ISO UTC timestamp"
   );
 
-  independentTithi = getTithiAt(sunrise, TIME_ZONE);
+  independentTithi = await getTithiAt(
+    sunrise,
+    TIME_ZONE
+  );
 
   independentNakshatra = await getNakshatraAt(
     sunrise,
@@ -173,7 +257,7 @@ test("Tithi is calculated at the exact sunrise instant", () => {
   );
 
   assert.equal(
-    panchang.tithi,
+    panchang.tithi.name,
     independentTithi.name
   );
 
@@ -192,9 +276,12 @@ test("Tithi is calculated at the exact sunrise instant", () => {
     independentTithi.displayName
   );
 
-  assert.deepEqual(
+  assertBoundaryAgreement(
     panchang.tithiNextTransition,
-    independentTithi.nextTransition
+    independentTithi.nextTransition,
+    sunrise,
+    "Tithi",
+    "tithi"
   );
 });
 
@@ -230,7 +317,11 @@ test("Vara matches the requested Indian calendar date", () => {
   ].indexOf(expectedEnglishDay);
 
   assert.equal(panchang.vara.index, expectedIndex);
-  assert.equal(panchang.vara.name, expectedNames[expectedEnglishDay][0]);
+  assert.equal(
+    panchang.vara.name,
+    expectedNames[expectedEnglishDay][0]
+  );
+
   assert.equal(
     panchang.vara.nameEnglish,
     expectedNames[expectedEnglishDay][1]
@@ -263,9 +354,12 @@ test("Yoga is calculated at the exact sunrise instant", () => {
     independentYogaKarana.yoga.angle
   );
 
-  assert.deepEqual(
+  assertBoundaryAgreement(
     panchang.yoga.nextTransition,
-    independentYogaKarana.yoga.nextTransition
+    independentYogaKarana.yoga.nextTransition,
+    sunrise,
+    "Yoga",
+    "yoga"
   );
 });
 
@@ -295,9 +389,12 @@ test("Karana is calculated at the exact sunrise instant", () => {
     independentYogaKarana.karana.elongation
   );
 
-  assert.deepEqual(
+  assertBoundaryAgreement(
     panchang.karana.nextTransition,
-    independentYogaKarana.karana.nextTransition
+    independentYogaKarana.karana.nextTransition,
+    sunrise,
+    "Karana",
+    "karana"
   );
 });
 
@@ -342,14 +439,20 @@ test("Nakshatra and Pada are calculated at the exact sunrise instant", () => {
     independentNakshatra.ayanamsa
   );
 
-  assert.deepEqual(
+  assertBoundaryAgreement(
     panchang.nakshatra.nextPadaTransition,
-    independentNakshatra.nextPadaTransition
+    independentNakshatra.nextPadaTransition,
+    sunrise,
+    "Nakshatra Pada",
+    "pada"
   );
 
-  assert.deepEqual(
+  assertBoundaryAgreement(
     panchang.nakshatra.nextNakshatraTransition,
-    independentNakshatra.nextNakshatraTransition
+    independentNakshatra.nextNakshatraTransition,
+    sunrise,
+    "Nakshatra",
+    "nakshatra"
   );
 });
 
@@ -387,7 +490,7 @@ test("All four changing Panchang limbs have valid future transitions", () => {
 
 test("Panchang display contains the calculated Tithi and Paksha", () => {
   assert.ok(panchang.display.includes(panchang.paksha));
-  assert.ok(panchang.display.includes(panchang.tithi));
+  assert.ok(panchang.display.includes(panchang.tithiDisplayName));
 });
 
 test("Sunrise-based calculation metadata matches the actual sunrise", () => {

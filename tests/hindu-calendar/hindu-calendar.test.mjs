@@ -1,4 +1,5 @@
 
+import "./helpers/hinduCalendarApiTestClient.mjs";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 
@@ -24,29 +25,35 @@ const TEST_LOCATION = {
 
 let december2026;
 
-function getCalendarUrl(month) {
+function getCalendarUrl(month, options = {}) {
   const params = new URLSearchParams({
     month,
     location: JSON.stringify(TEST_LOCATION),
   });
 
+  if (options.monthSystem) {
+    params.set("monthSystem", options.monthSystem);
+  }
+
   return `${BASE_URL}/api/hindu-calendar?${params.toString()}`;
 }
 
-async function requestMonth(month) {
-  const response = await fetch(getCalendarUrl(month));
+async function requestMonth(month, options = {}) {
+  const response = await fetch(getCalendarUrl(month, options));
   const data = await response.json();
 
   return { response, data };
 }
 
-function getDay(date) {
-  const day = december2026?.days?.find(
-    (item) => item.date === date
-  );
+function getDay(calendar, date) {
+  const day = calendar?.days?.find((item) => item.date === date);
 
   assert.ok(day, `Calendar data missing for ${date}`);
   return day;
+}
+
+function getDecemberDay(date) {
+  return getDay(december2026, date);
 }
 
 function getMonthName(value) {
@@ -84,21 +91,11 @@ function hasReadableName(value) {
   );
 }
 
-// Fetch December data once for the related test cases.
 before(async () => {
   const { response, data } = await requestMonth("2026-12");
 
-  assert.equal(
-    response.status,
-    200,
-    "Hindu Calendar API must return HTTP 200"
-  );
-
-  assert.equal(
-    data.success,
-    true,
-    "Hindu Calendar API must return success: true"
-  );
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true);
 
   december2026 = data;
 });
@@ -129,6 +126,18 @@ test("API returns the requested location", () => {
   );
 });
 
+test("API defaults to Purnimanta month system", () => {
+  assert.equal(december2026.monthSystem, "purnimanta");
+
+  for (const day of december2026.days) {
+    assert.equal(
+      day.monthSystem,
+      "purnimanta",
+      `${day.date}: default monthSystem must be purnimanta`
+    );
+  }
+});
+
 // -----------------------------------------------------
 // 2. MONTH GRID AND DATE CONTINUITY TESTS
 // -----------------------------------------------------
@@ -144,9 +153,7 @@ test("Every December date is present without gaps or duplicates", () => {
       `2026-12-${String(index + 1).padStart(2, "0")}`
   );
 
-  const actualDates = december2026.days.map(
-    (item) => item.date
-  );
+  const actualDates = december2026.days.map((item) => item.date);
 
   assert.deepEqual(actualDates, expectedDates);
 
@@ -159,11 +166,7 @@ test("Every December date is present without gaps or duplicates", () => {
 
 test("First and last dates of December are correct", () => {
   assert.equal(december2026.days[0].date, "2026-12-01");
-
-  assert.equal(
-    december2026.days[30].date,
-    "2026-12-31"
-  );
+  assert.equal(december2026.days[30].date, "2026-12-31");
 });
 
 // -----------------------------------------------------
@@ -213,12 +216,7 @@ test("Every calendar day contains required Panchang data", () => {
 
 test("Every day has readable Vara, Nakshatra, Yoga and Karana", () => {
   for (const day of december2026.days) {
-    for (const field of [
-      "vara",
-      "nakshatra",
-      "yoga",
-      "karana",
-    ]) {
+    for (const field of ["vara", "nakshatra", "yoga", "karana"]) {
       assert.ok(
         hasReadableName(day[field]),
         `${day.date}: ${field} must contain a readable name`
@@ -246,75 +244,115 @@ test("Every day contains valid Purnimanta and Amanta month names", () => {
 // -----------------------------------------------------
 
 test("December 8: Amavasya belongs to Margashirsha", () => {
-  const day = getDay("2026-12-08");
+  const day = getDecemberDay("2026-12-08");
 
-  assert.equal(
-    getMonthName(day.purnimanta),
-    "मार्गशीर्ष"
-  );
-
-  assert.equal(
-    getMonthName(day.amanta),
-    "मार्गशीर्ष"
-  );
-
-  assert.equal(day.paksha, "कृष्ण पक्ष");
   assert.equal(day.tithi, "अमावस्या");
+  assert.equal(getMonthName(day.purnimanta), "मार्गशीर्ष");
+  assert.equal(getMonthName(day.amanta), "कार्तिक");
 });
 
-test("December 9: Purnimanta and Amanta month names differ", () => {
-  const day = getDay("2026-12-09");
+test("December 9: Shukla Pratipada belongs to Margashirsha", () => {
+  const day = getDecemberDay("2026-12-09");
 
-  assert.equal(
-    getMonthName(day.purnimanta),
-    "मार्गशीर्ष"
-  );
-
-  assert.equal(
-    getMonthName(day.amanta),
-    "पौष"
-  );
-
+  assert.equal(getMonthName(day.purnimanta), "मार्गशीर्ष");
+  assert.equal(getMonthName(day.amanta), "मार्गशीर्ष");
   assert.equal(day.paksha, "शुक्ल पक्ष");
   assert.equal(day.tithi, "प्रतिपदा");
 });
 
-test("December 24: Purnima remains in Purnimanta Margashirsha", () => {
-  const day = getDay("2026-12-24");
+test("December 24: Purnima remains in Margashirsha", () => {
+  const day = getDecemberDay("2026-12-24");
 
-  assert.equal(
-    getMonthName(day.purnimanta),
-    "मार्गशीर्ष"
-  );
-
-  assert.equal(
-    getMonthName(day.amanta),
-    "पौष"
-  );
-
+  assert.equal(getMonthName(day.purnimanta), "मार्गशीर्ष");
+  assert.equal(getMonthName(day.amanta), "मार्गशीर्ष");
   assert.equal(day.paksha, "शुक्ल पक्ष");
   assert.equal(day.tithi, "पूर्णिमा");
 });
 
-test("December 25: Purnimanta month changes to Pausha", () => {
-  const day = getDay("2026-12-25");
+test("December 25: Purnimanta changes to Pausha", () => {
+  const day = getDecemberDay("2026-12-25");
 
-  assert.equal(
-    getMonthName(day.purnimanta),
-    "पौष"
-  );
-
-  assert.equal(
-    getMonthName(day.amanta),
-    "पौष"
-  );
-
+  assert.equal(getMonthName(day.purnimanta), "पौष");
+  assert.equal(getMonthName(day.amanta), "मार्गशीर्ष");
   assert.equal(day.paksha, "कृष्ण पक्ष");
   assert.equal(day.tithi, "द्वितीया");
 });
 
 // -----------------------------------------------------
-// 5. GREGORIAN MONTH LENGTH AND LEAP YEAR TESTS
+// 5. MONTH SYSTEM SELECTION TESTS
+// -----------------------------------------------------
+
+test("Explicit Purnimanta selection returns Purnimanta projection", async () => {
+  const { response, data } = await requestMonth("2026-12", {
+    monthSystem: "purnimanta",
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true);
+  assert.equal(data.monthSystem, "purnimanta");
+
+  const day = getDay(data, "2026-12-25");
+
+  assert.equal(day.monthSystem, "purnimanta");
+  assert.equal(getMonthName(day.month), getMonthName(day.purnimanta));
+
+  // Both month-system values must remain available in the same result.
+  assert.equal(getMonthName(day.purnimanta), "पौष");
+  assert.equal(getMonthName(day.amanta), "मार्गशीर्ष");
+});
+
+test("Amanta selection returns Amanta projection without losing Purnimanta data", async () => {
+  const { response, data } = await requestMonth("2026-12", {
+    monthSystem: "amanta",
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(data.success, true);
+  assert.equal(data.monthSystem, "amanta");
+
+  const day = getDay(data, "2026-12-25");
+
+  assert.equal(day.monthSystem, "amanta");
+  assert.equal(getMonthName(day.month), getMonthName(day.amanta));
+
+  // The alternate month-system data must still be present.
+  assert.equal(getMonthName(day.purnimanta), "पौष");
+  assert.equal(getMonthName(day.amanta), "मार्गशीर्ष");
+});
+
+test("Changing monthSystem does not change canonical daily Panchang facts", async () => {
+  const { response, data } = await requestMonth("2026-12", {
+    monthSystem: "amanta",
+  });
+
+  assert.equal(response.status, 200);
+
+  const purnimantaDay = getDecemberDay("2026-12-25");
+  const amantaDay = getDay(data, "2026-12-25");
+
+  for (const field of [
+    "date",
+    "tithi",
+    "tithiIndex",
+    "tithiNumber",
+    "paksha",
+    "vara",
+    "nakshatra",
+    "yoga",
+    "karana",
+    "sunrise",
+    "sunset",
+  ]) {
+    assert.deepEqual(
+      amantaDay[field],
+      purnimantaDay[field],
+      `${field} must not change when only monthSystem changes`
+    );
+  }
+});
+
+// -----------------------------------------------------
+// 6. GREGORIAN MONTH LENGTH AND LEAP YEAR TESTS
 // -----------------------------------------------------
 
 test("February 2028 contains 29 days (leap year)", async () => {
@@ -324,7 +362,6 @@ test("February 2028 contains 29 days (leap year)", async () => {
   assert.equal(data.success, true);
   assert.equal(data.daysInMonth, 29);
   assert.equal(data.days.length, 29);
-
   assert.equal(data.days[0].date, "2028-02-01");
   assert.equal(data.days[28].date, "2028-02-29");
 });
@@ -336,29 +373,33 @@ test("February 2027 contains 28 days (non-leap year)", async () => {
   assert.equal(data.success, true);
   assert.equal(data.daysInMonth, 28);
   assert.equal(data.days.length, 28);
-
   assert.equal(data.days[0].date, "2027-02-01");
   assert.equal(data.days[27].date, "2027-02-28");
 });
 
 // -----------------------------------------------------
-// 6. INVALID INPUT AND API METHOD TESTS
+// 7. INVALID INPUT AND API METHOD TESTS
 // -----------------------------------------------------
 
 test("API rejects an incorrectly formatted month", async () => {
   const { response } = await requestMonth("December-2026");
-
   assert.equal(response.status, 400);
 });
 
 test("API rejects month number 13", async () => {
   const { response } = await requestMonth("2026-13");
-
   assert.equal(response.status, 400);
 });
 
 test("API rejects month number 00", async () => {
   const { response } = await requestMonth("2026-00");
+  assert.equal(response.status, 400);
+});
+
+test("API rejects unsupported monthSystem", async () => {
+  const { response } = await requestMonth("2026-12", {
+    monthSystem: "invalid",
+  });
 
   assert.equal(response.status, 400);
 });

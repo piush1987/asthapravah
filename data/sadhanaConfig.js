@@ -47,7 +47,7 @@ const sadhanaConfig = {
       available: true,
       displayOrder: 2
     },
-    {
+      {
       id: "vrat-tyohar",
       number: "03",
       title: "व्रत एवं त्योहार",
@@ -55,24 +55,24 @@ const sadhanaConfig = {
       description:
         "वर्षभर के प्रमुख व्रत, पर्व, त्योहार और धार्मिक उत्सवों की जानकारी प्राप्त करें।",
       image: "/images/sanatan-panchang/vrat-tyohar.webp",
-      href: "",
+      href: "/sadhana/vrat-tyohar",
       enabled: true,
-      available: false,
+      available: true,
       displayOrder: 3
     },
     {
-      id: "shubh-muhurat",
-      number: "04",
-      title: "शुभ मुहूर्त",
-      subtitle: "AUSPICIOUS TIMINGS",
-      description:
-        "विवाह, गृह प्रवेश, नामकरण और अन्य शुभ कार्यों के लिए मुहूर्त संबंधी जानकारी देखें।",
-      image: "/images/sanatan-panchang/shubh-muhurat.webp",
-      href: "",
-      enabled: true,
-      available: false,
-      displayOrder: 4
-    },
+  id: "shubh-muhurat",
+  number: "04",
+  title: "शुभ मुहूर्त",
+  subtitle: "AUSPICIOUS TIMINGS",
+  description:
+    "विवाह, गृह प्रवेश, नामकरण और अन्य शुभ कार्यों के लिए स्थानीय पंचांग एवं ज्योतिषीय गणनाओं के आधार पर शुभ मुहूर्त की जानकारी प्राप्त करें।",
+  image: "/images/sanatan-panchang/shubh-muhurat.webp",
+  href: "/sadhana/shubh-muhurat",
+  enabled: true,
+  available: true,
+  displayOrder: 4
+},
     {
       id: "janam-kundali",
       number: "05",

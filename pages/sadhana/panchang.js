@@ -31,6 +31,13 @@ import {
   normalizeClientLocation,
 } from "../../lib/panchangLocation.js";
 
+import {
+  DEFAULT_PANCHANG_MONTH_SYSTEM,
+  getSavedPanchangMonthSystem,
+  savePanchangMonthSystem,
+} from "../../lib/panchangMonthSystem.js";
+
+
 // ======================================================
 // DATE HELPERS
 // ======================================================
@@ -67,45 +74,125 @@ function getHindiDate(dateString) {
     month: "long",
     year: "numeric",
     timeZone: "Asia/Kolkata",
+    numberingSystem: "deva",
   }).format(date);
 }
 
-function formatTransitionDateTime(transition) {
-  if (!transition?.localDate || !transition?.localTime) {
+function formatHindiTime(utc, timezone = "Asia/Kolkata") {
+  if (!utc) return "समय उपलब्ध नहीं";
+
+  const date = new Date(utc);
+
+  if (Number.isNaN(date.getTime())) {
     return "समय उपलब्ध नहीं";
   }
 
-  const date = new Date(
-    `${transition.localDate}T${transition.localTime}+05:30`
+  const hour = Number(
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: timezone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(date)
   );
 
-  if (Number.isNaN(date.getTime())) {
-    return `${transition.localDate} ${transition.localTime} IST`;
+  let period;
+
+  if (hour >= 4 && hour < 10) {
+    period = "सुबह";
+  } else if (hour >= 10 && hour < 12) {
+    period = "पूर्वाह्न";
+  } else if (hour >= 12 && hour < 16) {
+    period = "दोपहर";
+  } else if (hour >= 16 && hour < 19) {
+    period = "शाम";
+  } else {
+    period = "रात्रि";
   }
 
-  const formattedDate = new Intl.DateTimeFormat("hi-IN", {
-    timeZone: "Asia/Kolkata",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(date);
-
   const formattedTime = new Intl.DateTimeFormat("hi-IN", {
-    timeZone: "Asia/Kolkata",
+    timeZone: timezone,
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
+    hour12: false,
+    numberingSystem: "deva",
   }).format(date);
 
-  return `${formattedDate} · ${formattedTime} बजे`;
+  return `${period} ${formattedTime} बजे`;
 }
 
+
+
+function formatHindiDateTime(utc, timezone = "Asia/Kolkata") {
+  if (!utc) return "समय उपलब्ध नहीं";
+
+  const date = new Date(utc);
+
+  if (Number.isNaN(date.getTime())) {
+    return "समय उपलब्ध नहीं";
+  }
+
+  const hindiDate = new Intl.DateTimeFormat("hi-IN", {
+    timeZone: timezone,
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    numberingSystem: "deva",
+  }).format(date);
+
+  const englishDigitDate = new Intl.DateTimeFormat("hi-IN", {
+    timeZone: timezone,
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    numberingSystem: "latn",
+  }).format(date);
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = parts.find((part) => part.type === "minute")?.value;
+
+  let period = "रात्रि";
+
+  if (hour >= 4 && hour < 10) period = "सुबह";
+  else if (hour >= 10 && hour < 12) period = "पूर्वाह्न";
+  else if (hour >= 12 && hour < 16) period = "दोपहर";
+  else if (hour >= 16 && hour < 19) period = "शाम";
+
+  const hindiTime = `${String(hour).padStart(2, "0")}:${minute}`
+    .replace(/[0-9]/g, (digit) => "०१२३४५६७८९"[Number(digit)]);
+
+  const englishTime = `${String(hour).padStart(2, "0")}:${minute}`;
+
+  return `${englishDigitDate}, ${period} ${englishTime} बजे`;
+}
+
+
+function formatTransitionDateTime(transition, timezone = "Asia/Kolkata") {
+  return formatHindiDateTime(transition?.utc, timezone);
+}
 function safeValue(value, fallback = "उपलब्ध नहीं") {
-  return value === null || value === undefined || value === ""
-    ? fallback
-    : value;
+  if (value === null || value === undefined || value === "") {
+    return fallback;
+  }
+
+  if (typeof value === "object") {
+    return (
+      value.localTime ||
+      value.time ||
+      value.formatted ||
+      value.name ||
+      value.status ||
+      fallback
+    );
+  }
+
+  return value;
 }
 
 function safeDegrees(value) {
@@ -180,21 +267,20 @@ function DetailRow({ label, value, description, accent = false }) {
   );
 }
 
-
 // ======================================================
 // PANCHANG ANG CARD
 // ======================================================
 
 function PanchangAngCard({
-  number,
+ number,
   title,
   name,
   subtitle,
   transition,
+  timezone = "Asia/Kolkata",
   Icon = Sparkles,
 }) {
-  const hasTransition =
-    transition?.localDate && transition?.localTime;
+  const hasTransition = Boolean(transition?.utc);
 
   return (
     <div className="relative overflow-hidden border border-[#DCC9A8] bg-[#FFFDF8] p-5 sm:p-6">
@@ -236,7 +322,7 @@ function PanchangAngCard({
             </div>
 
             <p className="mt-2 text-xs font-semibold leading-6 text-[#654535]">
-              {formatTransitionDateTime(transition)}
+              {formatTransitionDateTime(transition, timezone)}
             </p>
           </div>
         )}
@@ -244,7 +330,6 @@ function PanchangAngCard({
     </div>
   );
 }
-
 
 // ======================================================
 // LUNAR MONTH SYSTEM SELECTOR
@@ -382,7 +467,7 @@ function LocationSelector({ selectedLocation, onSelect }) {
         );
 
         const result = await response.json();
-       
+
         if (!response.ok) {
           throw new Error(result.error || "स्थान खोजा नहीं जा सका।");
         }
@@ -636,7 +721,7 @@ function DateNavigator({ selectedDate, onDateChange, onToday }) {
 // TRANSITION TIMELINE
 // ======================================================
 
-function TransitionItem({ title, transition, description, number }) {
+function TransitionItem({ title, transition, description, number, timezone = "Asia/Kolkata", }) {
   return (
     <div className="relative grid grid-cols-[42px_1fr] gap-4">
       <div className="relative flex justify-center">
@@ -673,7 +758,7 @@ function TransitionItem({ title, transition, description, number }) {
 export default function DailyPanchangPage() {
   const [selectedDate, setSelectedDate] = useState("");
   const [englishDate, setEnglishDate] = useState("");
-  const [monthSystem, setMonthSystem] = useState("purnimanta");
+  const [monthSystem, setMonthSystem] = useState(DEFAULT_PANCHANG_MONTH_SYSTEM);
 
   const [selectedLocation, setSelectedLocation] = useState(
     DEFAULT_PANCHANG_LOCATION
@@ -689,19 +774,26 @@ export default function DailyPanchangPage() {
     loading: true,
   });
 
-  // Restore saved date and location after mount.
+  // Restore saved date, location and month system after mount.
   useEffect(() => {
     setSelectedDate(getIndiaToday());
     setSelectedLocation(getSavedPanchangLocation());
+    setMonthSystem(getSavedPanchangMonthSystem());
     setLocationReady(true);
   }, []);
 
-  // Fetch Panchang for the selected date and location.
+  // Fetch Panchang for the selected date, location and month system.
   useEffect(() => {
     if (!selectedDate || !locationReady) return undefined;
 
     const controller = new AbortController();
-    const locationKey = JSON.stringify(selectedLocation);
+
+    // Include monthSystem in the request key so an old result
+    // cannot remain visible after the user changes the system.
+    const locationKey = JSON.stringify({
+      location: selectedLocation,
+      monthSystem,
+    });
 
     setPanchangResult({
       date: selectedDate,
@@ -716,6 +808,7 @@ export default function DailyPanchangPage() {
         const params = new URLSearchParams({
           date: selectedDate,
           location: JSON.stringify(selectedLocation),
+          monthSystem,
         });
 
         const response = await fetch(
@@ -763,9 +856,12 @@ export default function DailyPanchangPage() {
     calculatePanchang();
 
     return () => controller.abort();
-  }, [selectedDate, selectedLocation, locationReady]);
+  }, [selectedDate, selectedLocation, monthSystem, locationReady]);
 
-  const currentLocationKey = JSON.stringify(selectedLocation);
+  const currentLocationKey = JSON.stringify({
+    location: selectedLocation,
+    monthSystem,
+  });
 
   const isCurrentResult =
     panchangResult.date === selectedDate &&
@@ -784,29 +880,67 @@ export default function DailyPanchangPage() {
     panchangResult.loading;
 
   const hindiDate = getHindiDate(selectedDate);
-const selectedLunarMonth =
-  monthSystem === "amanta"
-    ? panchang?.amanta
-    : panchang?.purnimanta;
 
-const displayedMonth =
-  selectedLunarMonth || {
-    month: panchang?.month,
-    monthIndex: panchang?.monthIndex,
-    isAdhikMaas: panchang?.isAdhikMaas,
-  };
+  const selectedLunarMonth =
+    monthSystem === "amanta"
+      ? panchang?.amanta
+      : panchang?.purnimanta;
 
-const displayedPanchangSummary = panchang
-  ? `विक्रम संवत ${panchang.vikramSamvat} · ${
-      displayedMonth.isAdhikMaas ? "अधिक " : ""
-    }${displayedMonth.month} · ${panchang.paksha} · ${panchang.tithi}`
-  : "";
+  const displayedMonth =
+    selectedLunarMonth || {
+      month: panchang?.month?.name || panchang?.month,
+      monthIndex: panchang?.month?.index,
+      isAdhikMaas: panchang?.month?.adhikMaas,
+    };
 
+  const displayedPanchangSummary = panchang
+    ? `विक्रम संवत ${panchang.vikramSamvat} · ${
+        displayedMonth.isAdhikMaas ? "अधिक " : ""
+      }${safeValue(displayedMonth.month)} · ${panchang.paksha} · ${
+        panchang.tithi?.name || ""
+      }`
+    : "";
+
+  function handleMonthSystemChange(value) {
+    setMonthSystem(value);
+    savePanchangMonthSystem(value);
+  }
 
   function handleLocationSelect(location) {
     setSelectedLocation(location);
     savePanchangLocation(location);
   }
+
+  // Read formatted local event times from the API response.
+
+const timezone = panchang?.timezone || "Asia/Kolkata";
+
+const sunriseDisplay = formatHindiDateTime(
+  panchang?.events?.sunrise?.utc,
+  timezone
+);
+
+const sunsetDisplay = formatHindiDateTime(
+  panchang?.events?.sunset?.utc,
+  timezone
+);
+
+const moonriseDisplay = formatHindiDateTime(
+  panchang?.events?.moonrise?.utc,
+  timezone
+);
+
+const moonsetDisplay = formatHindiDateTime(
+  panchang?.events?.moonset?.utc,
+  timezone
+);
+
+  // The backend returns a zero-based tithi index.
+  const tithiSequenceNumber = Number.isInteger(
+    Number(panchang?.tithi?.index)
+  )
+    ? Number(panchang.tithi.index) + 1
+    : null;
 
   return (
     <>
@@ -898,55 +1032,54 @@ const displayedPanchangSummary = panchang
             />
           )}
 
-         
+          {/* DATE EDITORIAL BANNER */}
 
-{/* DATE EDITORIAL BANNER */}
-<section className="relative my-8 overflow-hidden rounded-2xl bg-[#541C2B] px-6 py-7 text-center text-white shadow-md sm:px-8">
-  <div className="relative z-10">
+          <section className="relative my-8 overflow-hidden rounded-2xl bg-[#541C2B] px-6 py-7 text-center text-white shadow-md sm:px-8">
+            <div className="relative z-10">
 
-    <p className="mb-2 text-[10px] font-medium tracking-[0.25em] text-[#DCC18D]">
-      SELECTED DAY
-    </p>
+              <p className="mb-2 text-[10px] font-medium tracking-[0.25em] text-[#DCC18D]">
+                SELECTED DAY
+              </p>
 
-    {panchang && (
-      <>
-        <p className="text-3xl font-bold leading-tight text-[#FFF9EC] sm:text-4xl">
-          {safeValue(displayedPanchangSummary)}
-        </p>
+              {panchang && (
+                <>
+                  <p className="text-3xl font-bold leading-tight text-[#FFF9EC] sm:text-4xl">
+                    {safeValue(displayedPanchangSummary)}
+                  </p>
 
-        {panchang.nakshatra && (
-          <p className="mt-2 text-sm text-[#E6D5B7]">
-            नक्षत्र: {safeValue(panchang.nakshatra.nameHindi)}
-            {" · "}
-            चरण: {safeValue(panchang.nakshatra.pada)}
-          </p>
-        )}
-      </>
-    )}
+                  {panchang.nakshatra && (
+                    <p className="mt-2 text-sm text-[#E6D5B7]">
+                      नक्षत्र: {safeValue(panchang.nakshatra.nameHindi)}
+                      {" · "}
+                      चरण: {safeValue(panchang.nakshatra.pada)}
+                    </p>
+                  )}
+                </>
+              )}
 
-    <div className="my-4 flex items-center justify-center gap-3 text-[#DCC18D]">
-      <span className="h-px w-12 bg-[#B28A45]" />
-      <Sun size={16} />
-      <span className="h-px w-12 bg-[#B28A45]" />
-    </div>
+              <div className="my-4 flex items-center justify-center gap-3 text-[#DCC18D]">
+                <span className="h-px w-12 bg-[#B28A45]" />
+                <Sun size={16} />
+                <span className="h-px w-12 bg-[#B28A45]" />
+              </div>
 
-    <p className="text-2xl font-bold text-[#FFF9EC] sm:text-3xl">
-      {hindiDate}
-    </p>
+              <p className="text-2xl font-bold text-[#FFF9EC] sm:text-3xl">
+                {hindiDate}
+              </p>
 
-    <p className="mt-1 text-xs text-[#E6D5B7]">
-      {englishDate}
-    </p>
+              <p className="mt-1 text-xs text-[#E6D5B7]">
+                {englishDate}
+              </p>
 
-    {panchang?.location && (
-      <p className="mt-3 inline-flex items-center gap-2 text-xs text-[#E6D5B7]">
-        <MapPin size={13} />
-        {panchang.location}
-      </p>
-    )}
+              {panchang?.location && (
+                <p className="mt-3 inline-flex items-center gap-2 text-xs text-[#E6D5B7]">
+                  <MapPin size={13} />
+                  {panchang.location?.name || ""}
+                </p>
+              )}
 
-  </div>
-</section>
+            </div>
+          </section>
 
           {/* ==========================================
               LOADING AND ERROR STATES
@@ -994,11 +1127,11 @@ const displayedPanchangSummary = panchang
               ====================================== */}
 
               <MonthSystemSelector
-  value={monthSystem}
-  onChange={setMonthSystem}
-  purnimanta={panchang.purnimanta}
-  amanta={panchang.amanta}
-/>
+                value={monthSystem}
+                onChange={handleMonthSystemChange}
+                purnimanta={panchang.purnimanta}
+                amanta={panchang.amanta}
+              />
 
               <section className="mb-12">
                 <div className="mb-6">
@@ -1009,7 +1142,7 @@ const displayedPanchangSummary = panchang
                   </h2>
 
                   <p className="mt-2 text-xs leading-6 text-[#918477]">
-                    {panchang.location} के स्थानीय सूर्योदय के अनुसार
+                    {panchang.location?.name || "चयनित स्थान"} के स्थानीय सूर्योदय के अनुसार
                     गणना
                   </p>
                 </div>
@@ -1036,12 +1169,12 @@ const displayedPanchangSummary = panchang
 
                     <div className="mt-5">
                       <DetailRow
-  label={`हिंदू मास · ${monthSystem === "purnimanta" ? "पूर्णिमांत" : "अमान्त"}`}
-  value={`${
-    displayedMonth.isAdhikMaas ? "अधिक " : ""
-  }${safeValue(displayedMonth.month)}`}
-  accent
-/>
+                        label={`हिंदू मास · ${monthSystem === "purnimanta" ? "पूर्णिमांत" : "अमान्त"}`}
+                        value={`${
+                          displayedMonth.isAdhikMaas ? "अधिक " : ""
+                        }${safeValue(displayedMonth.month)}`}
+                        accent
+                      />
 
                       <DetailRow
                         label="पक्ष"
@@ -1059,7 +1192,7 @@ const displayedPanchangSummary = panchang
                     </div>
 
                     <p className="text-3xl font-bold text-[#541C2B] sm:text-4xl">
-                      {safeValue(panchang.tithi)}
+                      {safeValue(panchang.tithi?.name)}
                     </p>
 
                     <p className="mt-1 text-xs text-[#A17A42]">
@@ -1070,8 +1203,8 @@ const displayedPanchangSummary = panchang
                       <DetailRow
                         label="तिथि क्रमांक"
                         value={
-                          Number.isFinite(Number(panchang.tithiIndex))
-                            ? `${Number(panchang.tithiIndex) + 1} / 30`
+                          tithiSequenceNumber !== null
+                            ? `${tithiSequenceNumber} / 30`
                             : "उपलब्ध नहीं"
                         }
                       />
@@ -1086,7 +1219,6 @@ const displayedPanchangSummary = panchang
                 </div>
               </section>
 
-              
               {/* ======================================
                   FIVE PANCHANG ANGAS
               ====================================== */}
@@ -1115,7 +1247,8 @@ const displayedPanchangSummary = panchang
                     title="TITHI · तिथि"
                     name={
                       panchang.tithiDisplayName ||
-                      panchang.tithi
+                      panchang.tithi?.name ||
+                      "उपलब्ध नहीं"
                     }
                     subtitle={
                       panchang.paksha
@@ -1123,6 +1256,7 @@ const displayedPanchangSummary = panchang
                         : "चंद्र तिथि"
                     }
                     transition={panchang.tithiNextTransition}
+                    timezone={timezone}
                     Icon={Moon}
                   />
 
@@ -1132,6 +1266,7 @@ const displayedPanchangSummary = panchang
                     title="VARA · वार"
                     name={panchang.vara?.name}
                     subtitle={panchang.vara?.nameEnglish}
+                    timezone={timezone}
                     Icon={Sun}
                   />
 
@@ -1153,6 +1288,7 @@ const displayedPanchangSummary = panchang
                     transition={
                       panchang.nakshatra?.nextNakshatraTransition
                     }
+                    timezone={timezone}
                     Icon={Star}
                   />
 
@@ -1167,6 +1303,7 @@ const displayedPanchangSummary = panchang
                         : "सूर्य और चंद्रमा की स्थिति"
                     }
                     transition={panchang.yoga?.nextTransition}
+                    timezone={timezone}
                     Icon={Sparkles}
                   />
 
@@ -1181,12 +1318,12 @@ const displayedPanchangSummary = panchang
                         : "तिथि का आधा भाग"
                     }
                     transition={panchang.karana?.nextTransition}
+                    timezone={timezone}
                     Icon={CalendarDays}
                   />
 
                 </div>
               </section>
-
 
               {/* ======================================
                   SUNRISE & SUNSET FEATURE
@@ -1223,8 +1360,8 @@ const displayedPanchangSummary = panchang
                         स्थानीय सूर्योदय
                       </p>
 
-                      <p className="mt-3 text-4xl font-bold tracking-wide sm:text-5xl">
-                        {safeValue(panchang.sunrise)}
+                      <p className="mt-3 text-xl font-bold tracking-wide sm:text-2xl">
+                        {safeValue(sunriseDisplay, "समय उपलब्ध नहीं")}
                       </p>
 
                       <p className="mt-4 text-xs text-[#EBDCC5]">
@@ -1250,8 +1387,8 @@ const displayedPanchangSummary = panchang
                         स्थानीय सूर्यास्त
                       </p>
 
-                      <p className="mt-3 text-4xl font-bold tracking-wide sm:text-5xl">
-                        {safeValue(panchang.sunset)}
+                      <p className="mt-3 text-xl font-bold tracking-wide sm:text-2xl">
+                        {safeValue(sunsetDisplay, "समय उपलब्ध नहीं")}
                       </p>
 
                       <p className="mt-4 text-xs text-[#EBDCC5]">
@@ -1263,10 +1400,9 @@ const displayedPanchangSummary = panchang
 
                 <div className="flex items-center gap-2 border-x border-b border-[#DCC9A8] bg-[#F8F1E5] px-5 py-4 text-xs text-[#8C7965]">
                   <MapPin size={15} className="shrink-0 text-[#A77D3E]" />
-                  <span>{panchang.location}</span>
+                  <span>{panchang.location?.name || ""}</span>
                 </div>
               </section>
-
 
               {/* ======================================
                   MOONRISE & MOONSET FEATURE
@@ -1303,8 +1439,8 @@ const displayedPanchangSummary = panchang
                         स्थानीय चंद्रोदय
                       </p>
 
-                      <p className="mt-3 text-4xl font-bold tracking-wide sm:text-5xl">
-                        {safeValue(panchang.moonrise, "समय उपलब्ध नहीं")}
+                      <p className="mt-3 text-xl font-bold tracking-wide sm:text-2xl">
+                        {safeValue(moonriseDisplay, "समय उपलब्ध नहीं")}
                       </p>
 
                       <p className="mt-4 text-xs text-[#E4DFD3]">
@@ -1330,8 +1466,8 @@ const displayedPanchangSummary = panchang
                         स्थानीय चंद्रास्त
                       </p>
 
-                      <p className="mt-3 text-4xl font-bold tracking-wide sm:text-5xl">
-                        {safeValue(panchang.moonset, "समय उपलब्ध नहीं")}
+                      <p className="mt-3 text-xl font-bold tracking-wide sm:text-2xl">
+                        {safeValue(moonsetDisplay, "समय उपलब्ध नहीं")}
                       </p>
 
                       <p className="mt-4 text-xs text-[#E4DFD3]">
@@ -1343,10 +1479,9 @@ const displayedPanchangSummary = panchang
 
                 <div className="flex items-center gap-2 border-x border-b border-[#DCC9A8] bg-[#F8F1E5] px-5 py-4 text-xs text-[#8C7965]">
                   <MapPin size={15} className="shrink-0 text-[#A77D3E]" />
-                  <span>{panchang.location}</span>
+                  <span>{panchang.location?.name || ""}</span>
                 </div>
               </section>
-
 
               {/* ======================================
                   NAKSHATRA OBSERVATORY
@@ -1387,9 +1522,11 @@ const displayedPanchangSummary = panchang
                           {safeValue(panchang.nakshatra.nameHindi)}
                         </h3>
 
-                        <p className="mt-2 text-sm text-[#D9C6AA]">
-                          {safeValue(panchang.nakshatra.nameEnglish)}
-                        </p>
+                        {panchang.nakshatra.nameEnglish && (
+                          <p className="mt-2 text-sm text-[#D9C6AA]">
+                            {panchang.nakshatra.nameEnglish}
+                          </p>
+                        )}
 
                         <div className="mt-7 flex items-center gap-4">
                           <div className="flex h-14 w-14 items-center justify-center border border-[#B28A45] text-2xl font-bold text-[#E6C98E]">
@@ -1453,6 +1590,7 @@ const displayedPanchangSummary = panchang
                           panchang.nakshatra.nextPadaTransition
                         }
                         description="चंद्रमा के अगले नक्षत्र चरण में प्रवेश का समय (IST)।"
+                        timezone={timezone}
                       />
 
                       <TransitionItem
@@ -1462,6 +1600,7 @@ const displayedPanchangSummary = panchang
                           panchang.nakshatra.nextNakshatraTransition
                         }
                         description="चंद्रमा के अगले नक्षत्र में प्रवेश का समय (IST)।"
+                        timezone={timezone}
                       />
                     </div>
 
@@ -1498,7 +1637,7 @@ const displayedPanchangSummary = panchang
                 </section>
               )}
 
-             {/* ======================================
+              {/* ======================================
                   CALCULATION NOTICE
               ====================================== */}
 

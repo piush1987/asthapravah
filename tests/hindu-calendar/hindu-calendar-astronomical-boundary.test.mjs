@@ -1,4 +1,4 @@
-
+import "./helpers/hinduCalendarApiTestClient.mjs";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 
@@ -92,6 +92,7 @@ test("Amavasya to Pratipada boundary has correct lunar months", () => {
   const amavasya = getDay("2026-12-08");
   const pratipada = getDay("2026-12-09");
 
+  // Purnimanta month remains Margashirsha.
   assert.equal(
     getMonthName(amavasya.purnimanta),
     "मार्गशीर्ष"
@@ -102,9 +103,15 @@ test("Amavasya to Pratipada boundary has correct lunar months", () => {
     "मार्गशीर्ष"
   );
 
+  // Amanta changes to Margashirsha after Amavasya.
+  assert.equal(
+    getMonthName(amavasya.amanta),
+    "कार्तिक"
+  );
+
   assert.equal(
     getMonthName(pratipada.amanta),
-    "पौष"
+    "मार्गशीर्ष"
   );
 });
 
@@ -138,18 +145,31 @@ test("Purnimanta month changes after the Purnima boundary", () => {
     getMonthName(nextDay.purnimanta),
     "पौष"
   );
+
+  // Amanta remains Margashirsha during Krishna Paksha.
+  assert.equal(
+    getMonthName(purnima.amanta),
+    "मार्गशीर्ष"
+  );
+
+  assert.equal(
+    getMonthName(nextDay.amanta),
+    "मार्गशीर्ष"
+  );
 });
 
 // --------------------------------------------------
 // 3. BOTH MONTH SYSTEMS MUST REMAIN CONSISTENT
 // --------------------------------------------------
 
-test("Amanta and Purnimanta agree on Amavasya date", () => {
+test("Amanta and Purnimanta identify their respective months on Amavasya", () => {
   const day = getDay("2026-12-08");
+
+  assert.equal(day.tithi, "अमावस्या");
 
   assert.equal(
     getMonthName(day.amanta),
-    "मार्गशीर्ष"
+    "कार्तिक"
   );
 
   assert.equal(
@@ -158,12 +178,14 @@ test("Amanta and Purnimanta agree on Amavasya date", () => {
   );
 });
 
-test("Amanta and Purnimanta independently identify their months", () => {
+test("Amanta and Purnimanta agree on Shukla Pratipada", () => {
   const day = getDay("2026-12-09");
+
+  assert.equal(day.tithi, "प्रतिपदा");
 
   assert.equal(
     getMonthName(day.amanta),
-    "पौष"
+    "मार्गशीर्ष"
   );
 
   assert.equal(

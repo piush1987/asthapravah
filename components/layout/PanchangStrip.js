@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import {
@@ -13,21 +13,107 @@ import {
   PANCHANG_LOCATION_EVENT,
 } from "../../lib/panchangLocation.js";
 
+import {
+  DEFAULT_PANCHANG_MONTH_SYSTEM,
+  getSavedPanchangMonthSystem,
+  normalizePanchangMonthSystem,
+  PANCHANG_MONTH_SYSTEM_EVENT,
+} from "../../lib/panchangMonthSystem.js";
+
+const TIME_ZONE = "Asia/Kolkata";
+
+function getIndianDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function getMillisecondsUntilNextIndianDay() {
+  const now = new Date();
+  const currentDate = getIndianDate();
+
+  let low = 0;
+  let high = 36 * 60 * 60 * 1000;
+
+  // Find the next instant at which the Indian calendar date changes.
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const candidate = new Date(now.getTime() + middle);
+
+    const candidateDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(candidate);
+
+    if (candidateDate === currentDate) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return Math.max(1000, high + 1000);
+}
+
+function getPanchangStripDisplay(panchang, monthSystem) {
+  if (!panchang) return "";
+    const selectedMonth =
+    monthSystem === "amanta"
+      ? panchang.amanta
+      : panchang.purnimanta;
+
+  const month = selectedMonth || {
+    month: panchang.month,
+    isAdhikMaas: panchang.isAdhikMaas,
+  };
+
+  if (!month?.month) {
+    return panchang.display || "पंचांग उपलब्ध नहीं है";
+  }
+
+  const monthName = `${month.isAdhikMaas ? "अधिक " : ""}${month.month}`;
+
+  const tithiName =
+  typeof panchang.tithi === "string"
+    ? panchang.tithi
+    : panchang.tithi?.nameHindi ||
+      panchang.tithi?.name ||
+      "";
+
+return [
+  panchang.vikramSamvat
+    ? `विक्रम संवत ${panchang.vikramSamvat}`
+    : "",
+  monthName,
+  panchang.paksha || "",
+  tithiName,
+]
+  .filter(Boolean)
+  .join(" · ");
+}
+
 export default function PanchangStrip() {
   const [panchangData, setPanchangData] = useState(null);
   const [englishDate, setEnglishDate] = useState("");
   const [hasError, setHasError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [location, setLocation] = useState(null);
+  const [monthSystem, setMonthSystem] = useState(DEFAULT_PANCHANG_MONTH_SYSTEM);
+
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     setLocation(getSavedPanchangLocation());
 
     function handleLocationChange(event) {
-      if (event.detail) {
-        setLocation(event.detail);
-      } else {
-        setLocation(getSavedPanchangLocation());
-      }
+      setLocation(
+        event.detail || getSavedPanchangLocation()
+      );
     }
 
     window.addEventListener(
@@ -43,22 +129,50 @@ export default function PanchangStrip() {
     };
   }, []);
 
+useEffect(() => {
+  setMonthSystem(getSavedPanchangMonthSystem());
+
+  function handleMonthSystemChange(event) {
+    setMonthSystem(
+      normalizePanchangMonthSystem(event.detail)
+    );
+  }
+
+  window.addEventListener(
+    PANCHANG_MONTH_SYSTEM_EVENT,
+    handleMonthSystemChange
+  );
+
+  return () => {
+    window.removeEventListener(
+      PANCHANG_MONTH_SYSTEM_EVENT,
+      handleMonthSystemChange
+    );
+  };
+}, []);
+
   useEffect(() => {
     if (!location) return undefined;
 
     let active = true;
-    let requestId = 0;
+    let midnightTimeout = null;
+    let controller = null;
 
     async function updatePanchang() {
-      const currentRequestId = ++requestId;
+      const currentRequestId = ++requestIdRef.current;
+
+      // Cancel any previous request before starting another.
+      if (controller) {
+        controller.abort();
+      }
+
+      controller = new AbortController();
+
+      setIsLoading(true);
+      setHasError(false);
 
       try {
-        const today = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Asia/Kolkata",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        }).format(new Date());
+        const today = getIndianDate();
 
         const params = new URLSearchParams({
           date: today,
@@ -69,6 +183,10 @@ export default function PanchangStrip() {
           `/api/panchang?${params.toString()}`,
           {
             method: "GET",
+            signal: controller.signal,
+            headers: {
+              Accept: "application/json",
+            },
           }
         );
 
@@ -80,34 +198,78 @@ export default function PanchangStrip() {
           );
         }
 
-        if (!active || currentRequestId !== requestId) {
+        if (
+          !active ||
+          currentRequestId !== requestIdRef.current
+        ) {
           return;
+        }
+
+        // Do not display a result for a different date.
+        if (result.date !== today) {
+          throw new Error(
+            "प्राप्त पंचांग की तारीख वर्तमान भारतीय तारीख से मेल नहीं खाती।"
+          );
         }
 
         setPanchangData(result);
         setEnglishDate(result.englishDate || "");
         setHasError(false);
       } catch (error) {
-        console.error("Panchang calculation failed:", error);
-
-        if (!active || currentRequestId !== requestId) {
+        if (
+          error?.name === "AbortError" ||
+          !active ||
+          currentRequestId !== requestIdRef.current
+        ) {
           return;
         }
 
+        console.error(
+          "Panchang calculation failed:",
+          error
+        );
+
+        setPanchangData(null);
+        setEnglishDate("");
         setHasError(true);
+      } finally {
+        if (
+          active &&
+          currentRequestId === requestIdRef.current
+        ) {
+          setIsLoading(false);
+        }
       }
     }
 
-    updatePanchang();
+    function scheduleNextIndianDay() {
+      if (midnightTimeout) {
+        clearTimeout(midnightTimeout);
+      }
 
-    const interval = setInterval(
-      updatePanchang,
-      60 * 1000
-    );
+      midnightTimeout = setTimeout(() => {
+        if (!active) return;
+
+        updatePanchang();
+        scheduleNextIndianDay();
+      }, getMillisecondsUntilNextIndianDay());
+    }
+
+    updatePanchang();
+    scheduleNextIndianDay();
 
     return () => {
       active = false;
-      clearInterval(interval);
+
+      requestIdRef.current += 1;
+
+      if (controller) {
+        controller.abort();
+      }
+
+      if (midnightTimeout) {
+        clearTimeout(midnightTimeout);
+      }
     };
   }, [location]);
 
@@ -138,10 +300,13 @@ export default function PanchangStrip() {
               className="mt-1 text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-[26px]"
               aria-live="polite"
             >
-              {panchangData?.display ||
-                (hasError
-                  ? "पंचांग उपलब्ध नहीं है"
-                  : "पंचांग की गणना हो रही है...")}
+              {hasError
+  ? "पंचांग उपलब्ध नहीं है"
+  : panchangData
+    ? getPanchangStripDisplay(panchangData, monthSystem)
+    : isLoading
+      ? "पंचांग की गणना हो रही है..."
+      : "पंचांग उपलब्ध नहीं है"}
             </p>
 
             <p className="mt-1 text-xs font-medium text-amber-100/75 sm:text-sm">

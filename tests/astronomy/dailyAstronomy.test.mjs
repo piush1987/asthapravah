@@ -15,15 +15,15 @@ const options = {
   },
 };
 
-test("Daily astronomy returns the requested Indian date", () => {
-  const result = getDailyAstronomy(options);
+test("Daily astronomy returns the requested Indian date", async () => {
+  const result = await getDailyAstronomy(options);
 
   assert.equal(result.date, "2026-12-07");
   assert.equal(result.timeZone, "Asia/Kolkata");
 });
 
-test("UTC range covers one complete Indian calendar day", () => {
-  const result = getDailyAstronomy(options);
+test("UTC range covers one complete Indian calendar day", async () => {
+  const result = await getDailyAstronomy(options);
 
   assert.deepEqual(result.utcRange, {
     startUtc: "2026-12-06T18:30:00.000Z",
@@ -31,15 +31,15 @@ test("UTC range covers one complete Indian calendar day", () => {
   });
 });
 
-test("Sunrise and sunset are found for the test location", () => {
-  const result = getDailyAstronomy(options);
+test("Sunrise and sunset are found for the test location", async () => {
+  const result = await getDailyAstronomy(options);
 
   assert.equal(result.sunrise.found, true);
   assert.equal(result.sunset.found, true);
 });
 
-test("Every found event belongs to the requested Indian date", () => {
-  const result = getDailyAstronomy(options);
+test("Every found event belongs to the requested Indian date", async () => {
+  const result = await getDailyAstronomy(options);
 
   for (const eventName of ["sunrise", "sunset", "moonrise", "moonset"]) {
     const event = result[eventName];
@@ -57,32 +57,38 @@ test("Every found event belongs to the requested Indian date", () => {
   }
 });
 
-test("Invalid local calendar date is rejected", () => {
-  assert.throws(() =>
-    getDailyAstronomy({
-      ...options,
-      localDate: "2026-02-30",
-    })
+test("Invalid local calendar date is rejected", async () => {
+  await assert.rejects(
+    () =>
+      getDailyAstronomy({
+        ...options,
+        localDate: "2026-02-30",
+      }),
+    RangeError
   );
 });
 
-test("Invalid geographic location is rejected", () => {
-  assert.throws(() =>
-    getDailyAstronomy({
-      localDate: options.localDate,
-      location: {
-        latitude: 120,
-        longitude: 82,
-        elevation: 100,
-      },
-    })
+test("Invalid geographic location is rejected", async () => {
+  await assert.rejects(
+    () =>
+      getDailyAstronomy({
+        localDate: options.localDate,
+        location: {
+          latitude: 120,
+          longitude: 82,
+          elevation: 100,
+        },
+      }),
+    RangeError
   );
 });
 
-test("Missing location is rejected", () => {
-  assert.throws(() =>
-    getDailyAstronomy({
-      localDate: options.localDate,
-    })
+test("Missing location is rejected", async () => {
+  await assert.rejects(
+    () =>
+      getDailyAstronomy({
+        localDate: options.localDate,
+      }),
+    TypeError
   );
 });
